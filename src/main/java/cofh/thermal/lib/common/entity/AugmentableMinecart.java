@@ -13,6 +13,7 @@ import cofh.lib.common.inventory.ItemStorageCoFH;
 import cofh.lib.common.inventory.SimpleItemInv;
 import cofh.lib.util.Utils;
 import cofh.thermal.core.common.config.ThermalCoreConfig;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -23,8 +24,8 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -32,7 +33,6 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -78,13 +78,13 @@ public abstract class AugmentableMinecart extends AbstractMinecartCoFH implement
 
         super.onPlaced(stack);
 
-        CompoundTag nbt = stack.getTag();
-        if (nbt != null) {
-            if (nbt.contains(TAG_AUGMENTS)) {
-                inventory.readSlotsUnordered(nbt.getList(TAG_AUGMENTS, TAG_COMPOUND), invSize() - augSize());
-            }
+        List<ItemStack> installed = readAugmentsFromItem(stack);
+        int firstAugment = invSize() - augSize();
+        for (int i = 0; i < augSize(); ++i) {
+            inventory.set(firstAugment + i, i < installed.size() ? installed.get(i).copy() : ItemStack.EMPTY);
         }
         updateAugmentState();
+        filter.read(registryAccess(), stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag());
 
         return this;
     }
@@ -92,15 +92,13 @@ public abstract class AugmentableMinecart extends AbstractMinecartCoFH implement
     @Override
     public ItemStack createItemStackTag(ItemStack stack) {
 
-        CompoundTag nbt = stack.getOrCreateTag();
-
         if (ThermalCoreConfig.keepAugments.get() && augSize() > 0) {
-            getItemInv().writeSlotsToNBTUnordered(nbt, TAG_AUGMENTS, invSize() - augSize());
+            List<ItemStack> items = getAugmentsAsList();
+            writeAugmentsToItem(stack, items);
             if (stack.getItem() instanceof IAugmentableItem augmentableItem) {
-                List<ItemStack> items = getAugmentsAsList();
                 augmentableItem.updateAugmentState(stack, items);
             }
-            filter.write(nbt);
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, data -> filter.write(registryAccess(), data));
         }
         return super.createItemStackTag(stack);
     }
@@ -110,13 +108,13 @@ public abstract class AugmentableMinecart extends AbstractMinecartCoFH implement
 
         super.readAdditionalSaveData(compound);
 
-        inventory.read(compound);
+        inventory.read(registryAccess(), compound);
 
         if (compound.contains(TAG_AUGMENTS)) {
-            inventory.readSlotsUnordered(compound.getList(TAG_AUGMENTS, TAG_COMPOUND), invSize() - augSize());
+            inventory.readSlotsUnordered(registryAccess(), compound.getList(TAG_AUGMENTS, TAG_COMPOUND), invSize() - augSize());
         }
         updateAugmentState();
-        filter.read(compound);
+        filter.read(registryAccess(), compound);
     }
 
     @Override
@@ -124,10 +122,8 @@ public abstract class AugmentableMinecart extends AbstractMinecartCoFH implement
 
         super.addAdditionalSaveData(compound);
 
-        compound.put(TAG_ENCHANTMENTS, enchantments);
-
-        inventory.write(compound);
-        filter.write(compound);
+        inventory.write(registryAccess(), compound);
+        filter.write(registryAccess(), compound);
     }
 
     // region HELPERS
@@ -194,7 +190,7 @@ public abstract class AugmentableMinecart extends AbstractMinecartCoFH implement
             }
             setAttributesFromAugment(augmentData);
         }
-        finalizeAttributes(EnchantmentHelper.deserializeEnchantments(enchantments));
+        finalizeAttributes(enchantments);
         augmentNBT = null;
     }
 
@@ -232,7 +228,7 @@ public abstract class AugmentableMinecart extends AbstractMinecartCoFH implement
         // creativeSlots |= getAttributeMod(augmentData, TAG_AUGMENT_ITEM_CREATIVE) > 0;
     }
 
-    protected abstract void finalizeAttributes(Map<Enchantment, Integer> enchantmentMap);
+    protected abstract void finalizeAttributes(ItemEnchantments enchantments);
     // endregion
 
     // region IStorageCallback

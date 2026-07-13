@@ -20,9 +20,10 @@ import cofh.thermal.core.common.inventory.storage.SatchelMenu;
 import cofh.thermal.lib.common.item.InventoryContainerItemAugmentable;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,12 +36,13 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.DyeableLeatherItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.event.entity.player.EntityItemPickupEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -50,9 +52,9 @@ import static cofh.core.util.helpers.AugmentableHelper.setAttributeFromAugmentSt
 import static cofh.lib.util.constants.NBTTags.*;
 import static cofh.lib.util.helpers.StringHelper.getTextComponent;
 import static cofh.thermal.lib.util.ThermalAugmentRules.createAllowValidator;
-import static net.minecraft.nbt.Tag.TAG_COMPOUND;
+import static cofh.core.init.CoreDataComponents.ITEM_STORAGE;
 
-public class SatchelItem extends InventoryContainerItemAugmentable implements IColorableItem, DyeableLeatherItem, IFilterableItem, IMultiModeItem, ISecurableItem, MenuProvider {
+public class SatchelItem extends InventoryContainerItemAugmentable implements IColorableItem, IFilterableItem, IMultiModeItem, ISecurableItem, MenuProvider {
 
     protected static final Set<Item> BANNED_ITEMS = new ObjectOpenHashSet<>();
 
@@ -62,7 +64,8 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
             BANNED_ITEMS.clear();
 
             for (String loc : itemLocs) {
-                Item item = BuiltInRegistries.ITEM.get(new ResourceLocation(loc));
+                ResourceLocation id = ResourceLocation.tryParse(loc);
+                Item item = id == null ? null : BuiltInRegistries.ITEM.get(id);
                 if (item != null) {
                     BANNED_ITEMS.add(item);
                 }
@@ -76,7 +79,7 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
 
         super(builder, slots);
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("color"), (stack, world, entity, seed) -> (hasCustomColor(stack) ? 1F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.withDefaultNamespace("color"), (stack, world, entity, seed) -> stack.has(DataComponents.DYED_COLOR) ? 1F : 0F);
         ProxyUtils.registerColorable(this);
 
         numSlots = () -> ThermalCoreConfig.storageAugments;
@@ -104,27 +107,30 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
     }
 
     // region HELPERS
-    public static boolean onItemPickup(EntityItemPickupEvent event, ItemStack container) {
+    public static boolean onItemPickup(ItemEntityPickupEvent.Pre event, ItemStack container) {
 
         SatchelItem satchelItem = (SatchelItem) container.getItem();
-        if (satchelItem.getMode(container) <= 0 || !satchelItem.canPlayerAccess(container, event.getEntity())) {
+        if (satchelItem.getMode(container) <= 0 || !satchelItem.canPlayerAccess(container, event.getPlayer())) {
             return false;
         }
-        ItemEntity eventItem = event.getItem();
+        ItemEntity eventItem = event.getItemEntity();
         int count = eventItem.getItem().getCount();
 
-        if (satchelItem.getFilter(container).valid(eventItem.getItem())) {
-            Player player = event.getEntity();
+        if (satchelItem.getFilter(container, event.getPlayer().registryAccess()).valid(eventItem.getItem())) {
+            Player player = event.getPlayer();
             dropExtraItems(container, player);
 
             SimpleItemInv containerInv = satchelItem.getContainerInventory(container);
-            eventItem.setItem(InventoryHelper.insertStackIntoInventory(containerInv, eventItem.getItem(), false));
+            ItemStack remainder = InventoryHelper.insertStackIntoInventory(containerInv, eventItem.getItem().copy(), false);
+            eventItem.getItem().setCount(remainder.getCount());
 
             if (eventItem.getItem().getCount() != count) {
                 container.setPopTime(5);
-                player.level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2F, ((MathHelper.RANDOM.nextFloat() - MathHelper.RANDOM.nextFloat()) * 0.7F + 1.0F) * 2.0F);
-                containerInv.write(satchelItem.getOrCreateInvTag(container));
+                player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2F, ((MathHelper.RANDOM.nextFloat() - MathHelper.RANDOM.nextFloat()) * 0.7F + 1.0F) * 2.0F);
                 satchelItem.onContainerInventoryChanged(container);
+                if (eventItem.getItem().isEmpty()) {
+                    eventItem.discard();
+                }
             }
         }
         return eventItem.getItem().getCount() != count;
@@ -133,19 +139,27 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
     public static void dropExtraItems(ItemStack container, Player player) {
 
         if (container.getItem() instanceof SatchelItem satchel) {
-            CompoundTag nbt = satchel.getOrCreateInvTag(container);
             int numSlots = satchel.getContainerSlots(container);
-
-            ListTag list = nbt.getList(TAG_ITEM_INV, TAG_COMPOUND);
-            for (int i = list.size(); i > 0; --i) {
-                CompoundTag slotTag = list.getCompound(i);
-                int slot = slotTag.getByte(TAG_SLOT);
-                if (slot >= numSlots) {
-                    Utils.dropItemStackIntoWorldWithRandomness(ItemStorageCoFH.loadItemStack(slotTag), player.level(), player.position());
-                } else {
-                    return; // This optimization breaks out of the loop early, since slots are always tagged in ascending order.
+            ItemContainerContents contents = container.getOrDefault(ITEM_STORAGE, ItemContainerContents.EMPTY);
+            if (contents.getSlots() <= numSlots) {
+                return;
+            }
+            List<ItemStack> retained = new ArrayList<>(numSlots);
+            for (int i = 0; i < contents.getSlots(); ++i) {
+                ItemStack stored = contents.getStackInSlot(i);
+                if (i < numSlots) {
+                    retained.add(stored);
+                } else if (!stored.isEmpty()) {
+                    Utils.dropItemStackIntoWorldWithRandomness(stored, player.level(), player.position());
                 }
             }
+            ItemContainerContents resized = ItemContainerContents.fromItems(retained);
+            if (resized == ItemContainerContents.EMPTY) {
+                container.remove(ITEM_STORAGE);
+            } else {
+                container.set(ITEM_STORAGE, resized);
+            }
+            INVENTORIES.remove(container);
         }
     }
 
@@ -172,13 +186,17 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
     }
 
     @Override
-    protected SimpleItemInv readInventoryFromNBT(ItemStack container) {
+    protected SimpleItemInv readInventoryFromComponent(ItemStack container) {
 
-        CompoundTag containerTag = getOrCreateInvTag(container);
         int numSlots = getContainerSlots(container);
+        ItemContainerContents contents = container.getOrDefault(ITEM_STORAGE, ItemContainerContents.EMPTY);
         ArrayList<ItemStorageCoFH> invSlots = new ArrayList<>(numSlots);
         for (int i = 0; i < numSlots; ++i) {
-            invSlots.add(new ItemStorageCoFH());
+            ItemStorageCoFH slot = new ItemStorageCoFH();
+            if (i < contents.getSlots()) {
+                slot.setItemStack(contents.getStackInSlot(i));
+            }
+            invSlots.add(slot);
         }
         SimpleItemInv inventory = new SimpleItemInv(invSlots) {
 
@@ -191,20 +209,15 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
                 return !BANNED_ITEMS.contains(stack.getItem());
             }
         };
-        inventory.read(containerTag);
         return inventory;
     }
 
     @Override
-    protected void setAttributesFromAugment(ItemStack container, CompoundTag augmentData) {
+    protected void setAttributesFromAugment(CompoundTag properties, CompoundTag augmentData) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        if (subTag == null) {
-            return;
-        }
-        setAttributeFromAugmentString(subTag, augmentData, TAG_FILTER_TYPE);
+        setAttributeFromAugmentString(properties, augmentData, TAG_FILTER_TYPE);
 
-        super.setAttributesFromAugment(container, augmentData);
+        super.setAttributesFromAugment(properties, augmentData);
     }
     // endregion
 
@@ -225,7 +238,7 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
 
     // region IFilterableItem
     @Override
-    public IFilter getFilter(ItemStack stack) {
+    public IFilter getFilter(ItemStack stack, HolderLookup.Provider provider) {
 
         String filterType = FilterHelper.getFilterType(stack);
         if (filterType.isEmpty()) {
@@ -238,7 +251,8 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
         if (FILTERS.size() > MAP_CAPACITY) {
             FILTERS.clear();
         }
-        FILTERS.put(stack, FilterRegistry.getFilter(filterType, stack.getTag()));
+        CompoundTag data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        FILTERS.put(stack, FilterRegistry.getFilter(filterType, data, provider));
         return FILTERS.get(stack);
     }
 
@@ -253,7 +267,7 @@ public class SatchelItem extends InventoryContainerItemAugmentable implements IC
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 0.8F + 0.4F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 0.8F + 0.4F * getMode(stack));
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.satchel.mode." + getMode(stack)));
     }
     // endregion

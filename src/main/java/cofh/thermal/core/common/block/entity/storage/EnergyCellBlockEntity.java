@@ -222,6 +222,9 @@ public class EnergyCellBlockEntity extends StorageCellBlockEntity implements ITi
         energyCap = energyStorage;
         inputEnergyCap = new EnergyHandlerRestrictionWrapper(energyStorage, true, false);
         outputEnergyCap = new EnergyHandlerRestrictionWrapper(energyStorage, false, true);
+        if (level != null) {
+            level.invalidateCapabilities(worldPosition);
+        }
     }
 
     @Override

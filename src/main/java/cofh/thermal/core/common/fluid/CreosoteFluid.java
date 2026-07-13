@@ -1,16 +1,13 @@
 package cofh.thermal.core.common.fluid;
 
 import cofh.lib.common.fluid.FluidCoFH;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.common.SoundActions;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.fluids.FluidType;
 
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static cofh.lib.util.Utils.itemProperties;
@@ -34,7 +31,7 @@ public class CreosoteFluid extends FluidCoFH {
 
         super(FLUIDS, ID_FLUID_CREOSOTE);
 
-        bucket = toolsTab(1000, ITEMS.register(bucket(ID_FLUID_CREOSOTE), () -> new BucketItem(stillFluid, itemProperties().craftRemainder(Items.BUCKET).stacksTo(1))));
+        bucket = toolsTab(1000, ITEMS.register(bucket(ID_FLUID_CREOSOTE), () -> new BucketItem(stillFluid.get(), itemProperties().craftRemainder(Items.BUCKET).stacksTo(1))));
     }
 
     @Override
@@ -53,31 +50,6 @@ public class CreosoteFluid extends FluidCoFH {
             .density(1050)
             .viscosity(3000)
             .sound(SoundActions.BUCKET_FILL, SoundEvents.BUCKET_FILL)
-            .sound(SoundActions.BUCKET_EMPTY, SoundEvents.BUCKET_EMPTY)) {
-
-        @Override
-        public void initializeClient(Consumer<IClientFluidTypeExtensions> consumer) {
-
-            consumer.accept(new IClientFluidTypeExtensions() {
-
-                private static final ResourceLocation
-                        STILL = new ResourceLocation("thermal:block/fluids/creosote_still"),
-                        FLOW = new ResourceLocation("thermal:block/fluids/creosote_flow");
-
-                @Override
-                public ResourceLocation getStillTexture() {
-
-                    return STILL;
-                }
-
-                @Override
-                public ResourceLocation getFlowingTexture() {
-
-                    return FLOW;
-                }
-
-            });
-        }
-    });
+            .sound(SoundActions.BUCKET_EMPTY, SoundEvents.BUCKET_EMPTY)));
 
 }

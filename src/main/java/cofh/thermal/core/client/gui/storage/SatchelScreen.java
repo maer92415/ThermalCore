@@ -26,9 +26,9 @@ import static cofh.lib.util.Constants.PATH_GUI;
 
 public class SatchelScreen extends ContainerScreenCoFH<SatchelMenu> {
 
-    public static final ResourceLocation TEXTURE = new ResourceLocation(PATH_GUI + "generic.png");
-    public static final ResourceLocation TEXTURE_EXT = new ResourceLocation(PATH_GUI + "generic_extension.png");
-    public static final ResourceLocation SLOT_OVERLAY = new ResourceLocation(PATH_ELEMENTS + "locked_overlay_slot.png");
+    public static final ResourceLocation TEXTURE = ResourceLocation.parse(PATH_GUI + "generic.png");
+    public static final ResourceLocation TEXTURE_EXT = ResourceLocation.parse(PATH_GUI + "generic_extension.png");
+    public static final ResourceLocation SLOT_OVERLAY = ResourceLocation.parse(PATH_ELEMENTS + "locked_overlay_slot.png");
 
     protected int renderExtension;
 
@@ -72,7 +72,7 @@ public class SatchelScreen extends ContainerScreenCoFH<SatchelMenu> {
         }
                 .setSize(16, 16)
                 .setTexture(NAV_FILTER, 16, 16)
-                .setTooltipFactory((element, mouseX, mouseY) -> ((IFilterableItem) menu.getSatchel().getItem()).getFilter(menu.getSatchel()) instanceof MenuProvider menuProvider ? Collections.singletonList(menuProvider.getDisplayName()) : Collections.emptyList())
+                .setTooltipFactory((element, mouseX, mouseY) -> ((IFilterableItem) menu.getSatchel().getItem()).getFilter(menu.getSatchel(), player.registryAccess()) instanceof MenuProvider menuProvider ? Collections.singletonList(menuProvider.getDisplayName()) : Collections.emptyList())
                 .setVisible(() -> FilterHelper.hasFilter(menu.getSatchel())));
     }
 

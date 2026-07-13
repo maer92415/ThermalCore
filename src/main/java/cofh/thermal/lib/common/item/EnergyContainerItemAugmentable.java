@@ -3,8 +3,10 @@ package cofh.thermal.lib.common.item;
 import cofh.core.common.item.EnergyContainerItem;
 import cofh.core.common.item.IAugmentableItem;
 import cofh.core.util.helpers.AugmentDataHelper;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 
 import java.util.List;
 import java.util.function.BiPredicate;
@@ -52,16 +54,12 @@ public abstract class EnergyContainerItemAugmentable extends EnergyContainerItem
         return getPropertyWithDefault(stack, TAG_AUGMENT_BASE_MOD, 1.0F);
     }
 
-    protected void setAttributesFromAugment(ItemStack container, CompoundTag augmentData) {
+    protected void setAttributesFromAugment(CompoundTag properties, CompoundTag augmentData) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        if (subTag == null) {
-            return;
-        }
-        setAttributeFromAugmentMax(subTag, augmentData, TAG_AUGMENT_BASE_MOD);
-        setAttributeFromAugmentMax(subTag, augmentData, TAG_AUGMENT_RF_STORAGE);
-        setAttributeFromAugmentMax(subTag, augmentData, TAG_AUGMENT_RF_XFER);
-        setAttributeFromAugmentMax(subTag, augmentData, TAG_AUGMENT_RF_CREATIVE);
+        setAttributeFromAugmentMax(properties, augmentData, TAG_AUGMENT_BASE_MOD);
+        setAttributeFromAugmentMax(properties, augmentData, TAG_AUGMENT_RF_STORAGE);
+        setAttributeFromAugmentMax(properties, augmentData, TAG_AUGMENT_RF_XFER);
+        setAttributeFromAugmentMax(properties, augmentData, TAG_AUGMENT_RF_CREATIVE);
     }
 
     // region IEnergyContainerItem
@@ -106,14 +104,15 @@ public abstract class EnergyContainerItemAugmentable extends EnergyContainerItem
     @Override
     public void updateAugmentState(ItemStack container, List<ItemStack> augments) {
 
-        container.getOrCreateTag().put(TAG_PROPERTIES, new CompoundTag());
+        CompoundTag properties = new CompoundTag();
         for (ItemStack augment : augments) {
             CompoundTag augmentData = AugmentDataHelper.getAugmentData(augment);
             if (augmentData == null) {
                 continue;
             }
-            setAttributesFromAugment(container, augmentData);
+            setAttributesFromAugment(properties, augmentData);
         }
+        CustomData.update(DataComponents.CUSTOM_DATA, container, tag -> tag.put(TAG_PROPERTIES, properties));
         if (isCreative(container, ENERGY)) {
             setEnergyStored(container, getMaxEnergyStored(container));
         } else {

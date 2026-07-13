@@ -4,18 +4,19 @@ import cofh.core.util.control.*;
 import cofh.lib.util.helpers.MathHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.Map;
 
 import static cofh.lib.util.constants.BlockStatePropertiesCoFH.FACING_HORIZONTAL;
 import static cofh.lib.util.constants.NBTTags.*;
@@ -65,10 +66,10 @@ public abstract class StorageCellBlockEntity extends AugmentableBlockEntity impl
     @Override
     public ItemStack createItemStackTag(ItemStack stack) {
 
-        CompoundTag nbt = stack.getOrCreateTagElement(TAG_BLOCK_ENTITY);
-
-        nbt.putInt(TAG_AMOUNT_IN, amountInput);
-        nbt.putInt(TAG_AMOUNT_OUT, amountOutput);
+        CustomData.update(DataComponents.BLOCK_ENTITY_DATA, stack, nbt -> {
+            nbt.putInt(TAG_AMOUNT_IN, amountInput);
+            nbt.putInt(TAG_AMOUNT_OUT, amountOutput);
+        });
 
         return super.createItemStackTag(stack);
     }
@@ -118,12 +119,12 @@ public abstract class StorageCellBlockEntity extends AugmentableBlockEntity impl
 
     // region NETWORK
     @Override
-    public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt) {
+    public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt, HolderLookup.Provider registries) {
 
-        super.onDataPacket(net, pkt);
+        super.onDataPacket(net, pkt, registries);
 
-        level.getChunkSource().getLightEngine().checkBlock(worldPosition);
         if (level != null) {
+            level.getChunkSource().getLightEngine().checkBlock(worldPosition);
             level.getModelDataManager().requestRefresh(this);
         }
     }
@@ -225,7 +226,9 @@ public abstract class StorageCellBlockEntity extends AugmentableBlockEntity impl
         levelTracker = buffer.readInt();
 
         if (prevLight != getLightValue()) {
-            level.getChunkSource().getLightEngine().checkBlock(worldPosition);
+            if (level != null) {
+                level.getChunkSource().getLightEngine().checkBlock(worldPosition);
+            }
         }
         if (level != null) {
             level.getModelDataManager().requestRefresh(this);
@@ -235,9 +238,9 @@ public abstract class StorageCellBlockEntity extends AugmentableBlockEntity impl
 
     // region NBT
     @Override
-    public void load(CompoundTag nbt) {
+    protected void loadAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
 
-        super.load(nbt);
+        super.loadAdditional(nbt, registries);
 
         reconfigControl.setFacing(Direction.from3DDataValue(nbt.getByte(TAG_FACING)));
         reconfigControl.read(nbt);
@@ -251,9 +254,9 @@ public abstract class StorageCellBlockEntity extends AugmentableBlockEntity impl
     }
 
     @Override
-    public void saveAdditional(CompoundTag nbt) {
+    protected void saveAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
 
-        super.saveAdditional(nbt);
+        super.saveAdditional(nbt, registries);
 
         nbt.putByte(TAG_FACING, (byte) reconfigControl.getFacing().get3DDataValue());
         reconfigControl.write(nbt);
@@ -266,13 +269,13 @@ public abstract class StorageCellBlockEntity extends AugmentableBlockEntity impl
 
     // region AUGMENTS
     @Override
-    protected void finalizeAttributes(Map<Enchantment, Integer> enchantmentMap) {
+    protected void finalizeAttributes(ItemEnchantments enchantments) {
 
         // If at max, do some convenience.
         boolean maxIn = amountInput == getMaxInput();
         boolean maxOut = amountOutput == getMaxOutput();
 
-        super.finalizeAttributes(enchantmentMap);
+        super.finalizeAttributes(enchantments);
 
         if (maxIn) {
             amountInput = getMaxInput();

@@ -30,7 +30,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -58,8 +58,8 @@ public class Blitz extends Monster {
 
         this.moveControl = new FlyingMoveControl(this, 20, true);
         this.navigation = new FlyingPathNavigation(this, world);
-        this.setPathfindingMalus(BlockPathTypes.WATER, -1.0F);
-        this.setPathfindingMalus(BlockPathTypes.LAVA, -1.0F);
+        this.setPathfindingMalus(PathType.WATER, -1.0F);
+        this.setPathfindingMalus(PathType.LAVA, -1.0F);
 
         this.xpReward = 10;
     }
@@ -88,10 +88,10 @@ public class Blitz extends Monster {
     }
 
     @Override
-    protected void defineSynchedData() {
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
 
-        super.defineSynchedData();
-        this.entityData.define(ANGRY, (byte) 0);
+        super.defineSynchedData(builder);
+        builder.define(ANGRY, (byte) 0);
     }
 
     @Override
@@ -118,12 +118,12 @@ public class Blitz extends Monster {
         if (!this.onGround() && this.getDeltaMovement().y < 0.0D) {
             this.setDeltaMovement(this.getDeltaMovement().multiply(1.0D, 0.6D, 1.0D));
         }
-        if (this.level.isClientSide) {
+        if (level().isClientSide) {
             //            if (this.rand.nextInt(256) == 0 && !this.isSilent()) {
             //                this.world.playSound(this.getPosX() + 0.5D, this.getPosY() + 0.5D, this.getPosZ() + 0.5D, SOUND_BLITZ_ROAM, this.getSoundCategory(), 0.5F + 0.25F * this.rand.nextFloat(), this.rand.nextFloat() * 0.7F + 0.3F, true);
             //            }
             if (this.random.nextInt(3) == 0) {
-                this.level.addParticle(isAngry() ? (SimpleParticleType) SPARK.get() : ParticleTypes.CLOUD, this.getRandomX(0.5D), this.getRandomY(), this.getRandomZ(0.5D), 0.0D, 0.0D, 0.0D);
+                level().addParticle(isAngry() ? (SimpleParticleType) SPARK.get() : ParticleTypes.CLOUD, this.getRandomX(0.5D), this.getRandomY(), this.getRandomZ(0.5D), 0.0D, 0.0D, 0.0D);
             }
         }
         super.aiStep();
@@ -138,7 +138,7 @@ public class Blitz extends Monster {
     @Override
     public boolean canBeAffected(MobEffectInstance effect) {
 
-        return super.canBeAffected(effect) && !effect.getEffect().equals(SHOCKED.get());
+        return super.canBeAffected(effect) && !effect.getEffect().is(SHOCKED.getKey());
     }
 
     @Override
@@ -243,7 +243,7 @@ public class Blitz extends Monster {
                 } else if (distSqr < 576.0) {
                     if (attackTime <= 0) {
                         attackTime = 20;
-                        Level world = blitz.level;
+                        Level world = blitz.level();
                         world.playSound(null, pos.x + 0.5D, pos.y + 0.5D, pos.z + 0.5D, SOUND_BLITZ_SHOOT.get(), SoundSource.HOSTILE, 1.0F, (blitz.random.nextFloat() - 0.5F) * 0.2F + 1.0F);
                         // imagine using what you learn in school
                         float gravity = 0.05F;

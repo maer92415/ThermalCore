@@ -40,7 +40,7 @@ public class Grenade extends AbstractGrenade implements IDetonatable {
     @Override
     public void detonate(Vec3 pos) {
 
-        detonateAction.detonate(level, this, getOwner(), pos, this.radius, this.effectDuration, this.effectAmplifier);
+        detonateAction.detonate(level(), this, getOwner(), pos, this.radius, this.effectDuration, this.effectAmplifier);
     }
 
     @Override

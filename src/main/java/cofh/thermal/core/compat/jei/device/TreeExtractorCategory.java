@@ -72,9 +72,15 @@ public class TreeExtractorCategory implements IRecipeCategory<RecipeHolder<TreeE
     }
 
     @Override
-    public IDrawable getBackground() {
+    public int getWidth() {
 
-        return background;
+        return background.getWidth();
+    }
+
+    @Override
+    public int getHeight() {
+
+        return background.getHeight();
     }
 
     @Override
@@ -99,12 +105,13 @@ public class TreeExtractorCategory implements IRecipeCategory<RecipeHolder<TreeE
                 .addIngredients(NeoForgeTypes.FLUID_STACK, List.of(recipe.value().getFluid()))
                 .setFluidRenderer(tankSize(TANK_MEDIUM), false, 16, 40)
                 .setOverlay(tankOverlay, 0, 0)
-                .addTooltipCallback(defaultFluidTooltip());
+                .addRichTooltipCallback(defaultFluidTooltip());
     }
 
     @Override
     public void draw(RecipeHolder<TreeExtractorMapping> recipe, IRecipeSlotsView recipeSlotsView, GuiGraphics guiGraphics, double mouseX, double mouseY) {
 
+        background.draw(guiGraphics, 0, 0);
         tankBackground.draw(guiGraphics, 115, 10);
 
         RenderHelper.drawFluid(guiGraphics, 78, 24, recipe.value().getFluid(), 24, 16);

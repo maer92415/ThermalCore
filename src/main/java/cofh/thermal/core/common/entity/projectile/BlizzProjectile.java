@@ -49,11 +49,11 @@ public class BlizzProjectile extends ElementalProjectile {
     protected void onHit(HitResult result) {
 
         super.onHit(result);
-        if (Utils.isServerWorld(level)) {
+        if (Utils.isServerWorld(level())) {
             if (effectRadius > 0) {
-                AreaUtils.freezeNearbyGround(this, level, this.blockPosition(), effectRadius);
-                AreaUtils.freezeSurfaceWater(this, level, this.blockPosition(), effectRadius, false);
-                AreaUtils.freezeSurfaceLava(this, level, this.blockPosition(), effectRadius, false);
+                AreaUtils.freezeNearbyGround(this, level(), this.blockPosition(), effectRadius);
+                AreaUtils.freezeSurfaceWater(this, level(), this.blockPosition(), effectRadius, false);
+                AreaUtils.freezeSurfaceLava(this, level(), this.blockPosition(), effectRadius, false);
                 makeAreaOfEffectCloud();
             }
         }
@@ -68,32 +68,32 @@ public class BlizzProjectile extends ElementalProjectile {
             entity.clearFire();
         }
         if (entity.hurt(this.damageSource(), getDamage(entity)) && entity instanceof LivingEntity living) {
-            living.addEffect(new MobEffectInstance(CHILLED.get(), getEffectDuration(entity), getEffectAmplifier(entity), false, false));
+            living.addEffect(new MobEffectInstance(CHILLED, getEffectDuration(entity), getEffectAmplifier(entity), false, false));
         }
     }
 
     @Override
     protected void onHitBlock(BlockHitResult result) {
 
-        for (LivingEntity living : level.getEntitiesOfClass(LivingEntity.class, new AABB(result.location, result.location.add(1, 1, 1)).inflate(effectRadius), EntitySelector.ENTITY_STILL_ALIVE)) {
+        for (LivingEntity living : level().getEntitiesOfClass(LivingEntity.class, new AABB(result.getLocation(), result.getLocation().add(1, 1, 1)).inflate(effectRadius), EntitySelector.ENTITY_STILL_ALIVE)) {
             if (living.isOnFire()) {
                 living.clearFire();
             }
-            living.addEffect(new MobEffectInstance(CHILLED.get(), getEffectDuration(living), Math.min(getEffectAmplifier(living) - 1, 0), false, false));
+            living.addEffect(new MobEffectInstance(CHILLED, getEffectDuration(living), Math.min(getEffectAmplifier(living) - 1, 0), false, false));
         }
         super.onHitBlock(result);
     }
 
     private void makeAreaOfEffectCloud() {
 
-        AreaEffectCloud cloud = new AreaEffectCloud(level, getX(), getY(), getZ());
+        AreaEffectCloud cloud = new AreaEffectCloud(level(), getX(), getY(), getZ());
         cloud.setRadius(1);
         cloud.setParticle(FROST.get());
         cloud.setDuration(CLOUD_DURATION);
         cloud.setWaitTime(0);
         cloud.setRadiusPerTick((effectRadius - cloud.getRadius()) / (float) cloud.getDuration());
 
-        level.addFreshEntity(cloud);
+        level().addFreshEntity(cloud);
     }
 
     // region HELPERS

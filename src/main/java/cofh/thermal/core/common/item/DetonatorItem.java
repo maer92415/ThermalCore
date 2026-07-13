@@ -7,9 +7,9 @@ import cofh.lib.api.ITNTFactory;
 import cofh.lib.util.Utils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -21,6 +21,7 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -50,8 +51,8 @@ public class DetonatorItem extends ItemCoFH implements IMultiModeItem {
     public DetonatorItem(Properties builder) {
 
         super(builder);
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("primed"), (stack, world, living, seed) -> (getMode(stack) == 0 && getPrimedCount(stack) > 0 ? 1.0F : 0.0F));
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("armed"), (stack, world, living, seed) -> (getMode(stack) == 1 && getPrimedCount(stack) > 0 ? 1.0F : 0.0F));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.withDefaultNamespace("primed"), (stack, world, living, seed) -> (getMode(stack) == 0 && getPrimedCount(stack) > 0 ? 1.0F : 0.0F));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.withDefaultNamespace("armed"), (stack, world, living, seed) -> (getMode(stack) == 1 && getPrimedCount(stack) > 0 ? 1.0F : 0.0F));
     }
 
     @Override
@@ -81,13 +82,15 @@ public class DetonatorItem extends ItemCoFH implements IMultiModeItem {
             return false;
         }
         if (TNT_MAP.containsKey(world.getBlockState(pos).getBlock())) {
-            ListTag primedTNT = stack.getOrCreateTag().getList(TAG_PRIMED, TAG_COMPOUND);
-            CompoundTag tntPos = NbtUtils.writeBlockPos(pos);
+            CompoundTag data = getData(stack);
+            ListTag primedTNT = data.getList(TAG_PRIMED, TAG_COMPOUND);
+            CompoundTag tntPos = writeLegacyBlockPos(pos);
             if (primedTNT.size() >= MAX_PRIMED || primedTNT.contains(tntPos)) {
                 return false;
             }
             primedTNT.add(tntPos);
-            stack.getOrCreateTag().put(TAG_PRIMED, primedTNT);
+            data.put(TAG_PRIMED, primedTNT);
+            setData(stack, data);
             return true;
         }
         return false;
@@ -99,12 +102,12 @@ public class DetonatorItem extends ItemCoFH implements IMultiModeItem {
             return false;
         }
         if (Utils.isServerWorld(world)) {
-            ListTag primedTNT = stack.getOrCreateTag().getList(TAG_PRIMED, TAG_COMPOUND);
+            ListTag primedTNT = getData(stack).getList(TAG_PRIMED, TAG_COMPOUND);
             for (int i = 0; i < primedTNT.size(); ++i) {
-                BlockPos tntPos = NbtUtils.readBlockPos(primedTNT.getCompound(i));
+                BlockPos tntPos = readLegacyBlockPos(primedTNT.getCompound(i));
                 attemptDetonate(world, tntPos, player, 0);
             }
-            stack.removeTagKey(TAG_PRIMED);
+            clearPrimed(stack);
         }
         setMode(stack, 0);
         return true;
@@ -127,10 +130,7 @@ public class DetonatorItem extends ItemCoFH implements IMultiModeItem {
 
     protected int getPrimedCount(ItemStack stack) {
 
-        if (!stack.hasTag()) {
-            return 0;
-        }
-        ListTag primedTNT = stack.getTag().getList(TAG_PRIMED, TAG_COMPOUND);
+        ListTag primedTNT = getData(stack).getList(TAG_PRIMED, TAG_COMPOUND);
         return primedTNT.size();
     }
 
@@ -159,7 +159,7 @@ public class DetonatorItem extends ItemCoFH implements IMultiModeItem {
 
         ItemStack stack = player.getItemInHand(hand);
         if (player.isSecondaryUseActive()) {
-            stack.removeTagKey(TAG_PRIMED);
+            clearPrimed(stack);
             player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.5F, 0.3F);
             return InteractionResultHolder.success(stack);
         }
@@ -181,8 +181,44 @@ public class DetonatorItem extends ItemCoFH implements IMultiModeItem {
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.4F, 1.0F - 0.3F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.4F, 1.0F - 0.3F * getMode(stack));
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.detonator.mode." + getMode(stack)));
     }
     // endregion
+
+    private static CompoundTag getData(ItemStack stack) {
+
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+    }
+
+    private static void setData(ItemStack stack, CompoundTag data) {
+
+        if (data.isEmpty()) {
+            stack.remove(DataComponents.CUSTOM_DATA);
+        } else {
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+        }
+    }
+
+    private static void clearPrimed(ItemStack stack) {
+
+        CompoundTag data = getData(stack);
+        data.remove(TAG_PRIMED);
+        setData(stack, data);
+    }
+
+    /** Keep the 1.20 save shape so existing detonators retain all linked positions. */
+    private static CompoundTag writeLegacyBlockPos(BlockPos pos) {
+
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("X", pos.getX());
+        tag.putInt("Y", pos.getY());
+        tag.putInt("Z", pos.getZ());
+        return tag;
+    }
+
+    private static BlockPos readLegacyBlockPos(CompoundTag tag) {
+
+        return new BlockPos(tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z"));
+    }
 }

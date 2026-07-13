@@ -1,7 +1,9 @@
 package cofh.thermal.lib.common.block.entity;
 
 import cofh.core.common.block.entity.BlockEntityCoFH;
+import cofh.core.common.enchantment.HoldingEnchantment;
 import cofh.core.common.item.IAugmentableItem;
+import cofh.core.init.CoreDataComponents;
 import cofh.core.common.network.packet.client.TileControlPacket;
 import cofh.core.common.network.packet.client.TileRedstonePacket;
 import cofh.core.common.network.packet.client.TileStatePacket;
@@ -23,26 +25,39 @@ import cofh.lib.common.inventory.SimpleItemInv;
 import cofh.lib.common.xp.EmptyXpStorage;
 import cofh.lib.common.xp.XpStorage;
 import cofh.lib.util.Utils;
+import cofh.lib.util.helpers.LegacyStackDataHelper;
 import cofh.lib.util.helpers.MathHelper;
 import cofh.lib.util.helpers.SoundHelper;
 import cofh.thermal.core.common.config.ThermalClientConfig;
 import cofh.thermal.core.common.config.ThermalCoreConfig;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -51,6 +66,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
 
@@ -58,11 +74,9 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import static cofh.core.init.CoreEnchantments.HOLDING;
 import static cofh.core.util.helpers.AugmentableHelper.*;
 import static cofh.core.util.helpers.GuiHelper.*;
 import static cofh.core.util.helpers.ItemHelper.cloneStack;
@@ -90,7 +104,8 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
     protected RedstoneControlModule redstoneControl = new RedstoneControlModule(this);
 
     protected List<ItemStorageCoFH> augments = Collections.emptyList();
-    protected ListTag enchantments = new ListTag();
+    protected ItemEnchantments enchantments = ItemEnchantments.EMPTY;
+    private HolderLookup.Provider serializationProvider;
 
     public boolean isActive;
     protected FluidStack renderFluid = FluidStack.EMPTY;
@@ -142,6 +157,14 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         tankInv.initHandlers();
     }
 
+    @Override
+    public void onLoad() {
+
+        super.onLoad();
+        updateAugmentState(level.registryAccess());
+        updateHandlers();
+    }
+
     protected void updateActiveState(boolean prevActive) {
 
         if (prevActive != isActive) {
@@ -171,7 +194,10 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
 
         super.onPlacedBy(worldIn, pos, state, placer, stack);
 
-        enchantments = stack.getEnchantmentTags();
+        ItemEnchantments placedEnchantments = stack.get(DataComponents.ENCHANTMENTS);
+        if (placedEnchantments != null) {
+            enchantments = placedEnchantments;
+        }
 
         updateAugmentState();
 
@@ -202,23 +228,23 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
     @Override
     public ItemStack createItemStackTag(ItemStack stack) {
 
-        CompoundTag nbt = stack.getOrCreateTagElement(TAG_BLOCK_ENTITY);
+        HolderLookup.Provider registries = level.registryAccess();
+        if (ThermalCoreConfig.keepAugments.get() && augSize() > 0 && stack.getItem() instanceof IAugmentableItem augmentableItem) {
+            augmentableItem.setAugments(stack, getAugmentsAsList());
+        }
+        CompoundTag nbt = stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag();
         if (keepEnergy()) {
             getEnergyStorage().writeWithParams(nbt);
         }
         if (keepItems()) {
-            getItemInv().writeSlotsToNBT(nbt, 0, invSize() - augSize());
+            getItemInv().writeSlotsToNBT(registries, nbt, 0, invSize() - augSize());
         }
         if (ThermalCoreConfig.keepAugments.get() && augSize() > 0) {
-            getItemInv().writeSlotsToNBTUnordered(nbt, TAG_AUGMENTS, invSize() - augSize());
-            if (stack.getItem() instanceof IAugmentableItem augmentableItem) {
-                List<ItemStack> items = getAugmentsAsList();
-                augmentableItem.updateAugmentState(stack, items);
-            }
-            filter.write(nbt);
+            getItemInv().writeSlotsToNBTUnordered(registries, nbt, TAG_AUGMENTS, invSize() - augSize());
+            filter.write(registries, nbt);
         }
         if (keepFluids()) {
-            getTankInv().write(nbt);
+            getTankInv().write(registries, nbt);
         }
         // TODO: Keep XP?
 
@@ -235,11 +261,12 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
             securityControl().write(nbt);
         }
         if (!nbt.isEmpty()) {
-            stack.addTagElement(TAG_BLOCK_ENTITY, nbt);
+            BlockItem.setBlockEntityData(stack, getType(), nbt);
         }
         if (!enchantments.isEmpty()) {
-            stack.getOrCreateTag().put(TAG_ENCHANTMENTS, enchantments);
+            stack.set(DataComponents.ENCHANTMENTS, enchantments);
         }
+        applyRetainedComponents(stack);
         return super.createItemStackTag(stack);
     }
 
@@ -255,10 +282,10 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
                 if (!player.getAbilities().instabuild) {
                     player.setItemInHand(hand, consumeItem(stack, 1));
                 }
-                player.level.playSound(null, player.blockPosition(), SOUND_TINKER.value(), SoundSource.PLAYERS, 0.1F, (MathHelper.RANDOM.nextFloat() - MathHelper.RANDOM.nextFloat()) * 0.35F + 0.9F);
-                player.level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
+                player.level().playSound(null, player.blockPosition(), SOUND_TINKER.value(), SoundSource.PLAYERS, 0.1F, (MathHelper.RANDOM.nextFloat() - MathHelper.RANDOM.nextFloat()) * 0.35F + 0.9F);
+                player.level().sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
             } else {
-                player.level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.1F, 0.25F);
+                player.level().playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.1F, 0.25F);
             }
             return true;
         }
@@ -287,6 +314,116 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
     protected boolean keepItems() {
 
         return ThermalCoreConfig.keepItems.get();
+    }
+    // endregion
+
+    // region DATA COMPONENTS
+    @Override
+    protected void collectImplicitComponents(DataComponentMap.Builder components) {
+
+        super.collectImplicitComponents(components);
+        if (!enchantments.isEmpty()) {
+            components.set(DataComponents.ENCHANTMENTS, enchantments);
+        }
+        if (keepEnergy() && energyStorage.getEnergyStored() > 0) {
+            components.set(CoreDataComponents.ENERGY, energyStorage.getEnergyStored());
+        }
+        if (keepItems()) {
+            ItemContainerContents contents = retainedItemContents();
+            if (contents != ItemContainerContents.EMPTY) {
+                components.set(CoreDataComponents.ITEM_STORAGE, contents);
+            }
+        }
+        if (ThermalCoreConfig.keepAugments.get() && augSize() > 0) {
+            ItemContainerContents contents = ItemContainerContents.fromItems(getAugmentsAsList());
+            if (contents != ItemContainerContents.EMPTY) {
+                components.set(CoreDataComponents.AUGMENTS, contents);
+            }
+        }
+        if (keepFluids() && tankInv.getTanks() == 1 && !tankInv.get(0).isEmpty()) {
+            components.set(CoreDataComponents.FLUID_STORAGE, SimpleFluidContent.copyOf(tankInv.get(0)));
+        }
+    }
+
+    @Override
+    protected void applyImplicitComponents(DataComponentInput input) {
+
+        super.applyImplicitComponents(input);
+
+        ItemEnchantments storedEnchantments = input.get(DataComponents.ENCHANTMENTS);
+        if (storedEnchantments != null) {
+            enchantments = storedEnchantments;
+        }
+        ItemContainerContents storedAugments = input.get(CoreDataComponents.AUGMENTS);
+        if (storedAugments != null) {
+            int firstAugment = invSize() - augSize();
+            for (int i = 0; i < augSize(); ++i) {
+                inventory.set(firstAugment + i, i < storedAugments.getSlots() ? storedAugments.getStackInSlot(i).copy() : ItemStack.EMPTY);
+            }
+        }
+        // Capacities and validators must reflect retained augments before any
+        // retained energy, fluid, or item contents are applied.
+        if (level != null) {
+            updateAugmentState(level.registryAccess());
+        }
+        Integer storedEnergy = input.get(CoreDataComponents.ENERGY);
+        if (storedEnergy != null) {
+            energyStorage.setEnergyStored(storedEnergy);
+        }
+        ItemContainerContents storedItems = input.get(CoreDataComponents.ITEM_STORAGE);
+        if (storedItems != null) {
+            int itemSlots = invSize() - augSize();
+            for (int i = 0; i < itemSlots; ++i) {
+                inventory.set(i, i < storedItems.getSlots() ? storedItems.getStackInSlot(i).copy() : ItemStack.EMPTY);
+            }
+        }
+        SimpleFluidContent storedFluid = input.get(CoreDataComponents.FLUID_STORAGE);
+        if (storedFluid != null && tankInv.getTanks() == 1) {
+            tankInv.set(0, storedFluid.copy());
+        }
+    }
+
+    private void applyRetainedComponents(ItemStack stack) {
+
+        if (!enchantments.isEmpty()) {
+            stack.set(DataComponents.ENCHANTMENTS, enchantments);
+        }
+        if (keepEnergy() && energyStorage.getEnergyStored() > 0) {
+            stack.set(CoreDataComponents.ENERGY, energyStorage.getEnergyStored());
+        }
+        if (keepItems()) {
+            ItemContainerContents contents = retainedItemContents();
+            if (contents != ItemContainerContents.EMPTY) {
+                stack.set(CoreDataComponents.ITEM_STORAGE, contents);
+            }
+        }
+        if (ThermalCoreConfig.keepAugments.get() && augSize() > 0) {
+            ItemContainerContents contents = ItemContainerContents.fromItems(getAugmentsAsList());
+            if (contents != ItemContainerContents.EMPTY) {
+                stack.set(CoreDataComponents.AUGMENTS, contents);
+            }
+        }
+        if (keepFluids() && tankInv.getTanks() == 1 && !tankInv.get(0).isEmpty()) {
+            stack.set(CoreDataComponents.FLUID_STORAGE, SimpleFluidContent.copyOf(tankInv.get(0)));
+        }
+    }
+
+    private ItemContainerContents retainedItemContents() {
+
+        int itemSlots = invSize() - augSize();
+        if (itemSlots <= 0) {
+            return ItemContainerContents.EMPTY;
+        }
+        List<ItemStack> items = new ArrayList<>(itemSlots);
+        for (int i = 0; i < itemSlots; ++i) {
+            ItemStack item = inventory.get(i);
+            if (item.getCount() > 99) {
+                // ItemContainerContents cannot encode CoFH's extended IntCount stacks.
+                return ItemContainerContents.EMPTY;
+            }
+            items.add(item.copy());
+        }
+        return ItemContainerContents.fromItems(items);
     }
     // endregion
 
@@ -400,7 +537,7 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         securityControl.writeToBuffer(buffer);
         redstoneControl.writeToBuffer(buffer);
 
-        buffer.writeFluidStack(renderFluid);
+        writeFluidStack(buffer, renderFluid);
 
         return buffer;
     }
@@ -413,7 +550,7 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         securityControl.readFromBuffer(buffer);
         redstoneControl.readFromBuffer(buffer);
 
-        renderFluid = buffer.readFluidStack();
+        renderFluid = readFluidStack(buffer);
     }
 
     // GUI
@@ -423,13 +560,13 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         super.getGuiPacket(buffer);
 
         buffer.writeBoolean(isActive);
-        buffer.writeFluidStack(renderFluid);
+        writeFluidStack(buffer, renderFluid);
 
         energyStorage.writeToBuffer(buffer);
         xpStorage.writeToBuffer(buffer);
 
         for (int i = 0; i < tankInv.getTanks(); ++i) {
-            buffer.writeFluidStack(tankInv.get(i));
+            writeFluidStack(buffer, tankInv.get(i));
         }
         return buffer;
     }
@@ -440,13 +577,13 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         super.handleGuiPacket(buffer);
 
         isActive = buffer.readBoolean();
-        renderFluid = buffer.readFluidStack();
+        renderFluid = readFluidStack(buffer);
 
         energyStorage.readFromBuffer(buffer);
         xpStorage.readFromBuffer(buffer);
 
         for (int i = 0; i < tankInv.getTanks(); ++i) {
-            tankInv.set(i, buffer.readFluidStack());
+            tankInv.set(i, readFluidStack(buffer));
         }
     }
 
@@ -476,7 +613,7 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         super.getStatePacket(buffer);
 
         buffer.writeBoolean(isActive);
-        buffer.writeFluidStack(renderFluid);
+        writeFluidStack(buffer, renderFluid);
 
         return buffer;
     }
@@ -489,63 +626,168 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         boolean prevActive = isActive;
 
         isActive = buffer.readBoolean();
-        renderFluid = buffer.readFluidStack();
+        renderFluid = readFluidStack(buffer);
 
         if (ThermalClientConfig.blockAmbientSounds.get() && isActive && !prevActive) {
             SoundHelper.playSound(getSound());
         }
     }
+
+    private void writeFluidStack(FriendlyByteBuf buffer, FluidStack fluid) {
+
+        buffer.writeNbt((CompoundTag) fluid.saveOptional(level.registryAccess()));
+    }
+
+    private FluidStack readFluidStack(FriendlyByteBuf buffer) {
+
+        CompoundTag tag = buffer.readNbt();
+        return tag == null ? FluidStack.EMPTY : FluidStack.parseOptional(level.registryAccess(), tag);
+    }
     // endregion
 
     // region NBT
     @Override
-    public void load(CompoundTag nbt) {
+    protected void loadAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
 
-        super.load(nbt);
+        super.loadAdditional(nbt, registries);
 
-        isActive = nbt.getBoolean(TAG_ACTIVE);
+        CompoundTag data = nbt.copy();
+        migrateLegacyStacks(data, registries);
 
-        enchantments = nbt.getList(TAG_ENCHANTMENTS, TAG_COMPOUND);
+        isActive = data.getBoolean(TAG_ACTIVE);
 
-        inventory.read(nbt);
+        enchantments = deserializeEnchantments(data.getList(TAG_ENCHANTMENTS, TAG_COMPOUND), registries);
 
-        if (nbt.contains(TAG_AUGMENTS)) {
-            inventory.readSlotsUnordered(nbt.getList(TAG_AUGMENTS, TAG_COMPOUND), invSize() - augSize());
+        inventory.read(registries, data);
+
+        if (data.contains(TAG_AUGMENTS)) {
+            inventory.readSlotsUnordered(registries, data.getList(TAG_AUGMENTS, TAG_COMPOUND), invSize() - augSize());
         }
-        updateAugmentState();
+        updateAugmentState(registries);
 
-        tankInv.read(nbt);
-        energyStorage.read(nbt);
-        xpStorage.read(nbt);
-        filter.read(nbt);
+        tankInv.read(registries, data);
+        energyStorage.read(data);
+        xpStorage.read(data);
+        filter.read(registries, data);
 
-        securityControl.read(nbt);
-        redstoneControl.read(nbt);
+        securityControl.read(data);
+        redstoneControl.read(data);
 
-        renderFluid = FluidStack.loadFluidStackFromNBT(nbt.getCompound(TAG_RENDER_FLUID));
+        renderFluid = FluidStack.parseOptional(registries, data.getCompound(TAG_RENDER_FLUID));
     }
 
     @Override
-    public void saveAdditional(CompoundTag nbt) {
+    protected void saveAdditional(CompoundTag nbt, HolderLookup.Provider registries) {
 
-        super.saveAdditional(nbt);
+        super.saveAdditional(nbt, registries);
 
         nbt.putBoolean(TAG_ACTIVE, isActive);
 
-        nbt.put(TAG_ENCHANTMENTS, enchantments);
+        nbt.put(TAG_ENCHANTMENTS, serializeEnchantments(enchantments));
 
-        inventory.write(nbt);
-        tankInv.write(nbt);
+        inventory.write(registries, nbt);
+        tankInv.write(registries, nbt);
         getEnergyStorage().write(nbt);
         getXpStorage().write(nbt);
-        filter.write(nbt);
+        filter.write(registries, nbt);
 
         securityControl.write(nbt);
         redstoneControl.write(nbt);
 
         if (!renderFluid.isEmpty()) {
-            nbt.put(TAG_RENDER_FLUID, renderFluid.writeToNBT(new CompoundTag()));
+            nbt.put(TAG_RENDER_FLUID, renderFluid.save(registries));
         }
+    }
+
+    private static ListTag serializeEnchantments(ItemEnchantments enchantments) {
+
+        ListTag tags = new ListTag();
+        for (var entry : enchantments.entrySet()) {
+            entry.getKey().unwrapKey().ifPresent(key -> {
+                CompoundTag tag = new CompoundTag();
+                tag.putString("id", key.location().toString());
+                tag.putShort("lvl", (short) entry.getIntValue());
+                tags.add(tag);
+            });
+        }
+        return tags;
+    }
+
+    private static ItemEnchantments deserializeEnchantments(ListTag tags, HolderLookup.Provider registries) {
+
+        ItemEnchantments.Mutable enchantments = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
+        HolderLookup.RegistryLookup<Enchantment> lookup = registries.lookupOrThrow(Registries.ENCHANTMENT);
+        for (int i = 0; i < tags.size(); ++i) {
+            CompoundTag tag = tags.getCompound(i);
+            ResourceLocation id = ResourceLocation.tryParse(tag.getString("id"));
+            if (id == null) {
+                continue;
+            }
+            lookup.get(ResourceKey.create(Registries.ENCHANTMENT, id)).ifPresent(holder ->
+                    enchantments.set(holder, Mth.clamp(tag.getInt("lvl"), 0, 255)));
+        }
+        return enchantments.toImmutable();
+    }
+
+    private static void migrateLegacyStacks(Tag value, HolderLookup.Provider registries) {
+
+        if (value instanceof CompoundTag compound) {
+            for (String key : new ArrayList<>(compound.getAllKeys())) {
+                Tag child = compound.get(key);
+                if (child != null) {
+                    migrateLegacyStacks(child, registries);
+                }
+            }
+            migrateLegacyItemStack(compound, registries);
+            migrateLegacyFluidStack(compound, registries);
+        } else if (value instanceof ListTag list) {
+            for (int i = 0; i < list.size(); ++i) {
+                migrateLegacyStacks(list.get(i), registries);
+            }
+        }
+    }
+
+    private static void migrateLegacyItemStack(CompoundTag tag, HolderLookup.Provider registries) {
+
+        if (!tag.contains("id", Tag.TAG_STRING) || !tag.contains("Count", Tag.TAG_ANY_NUMERIC)) {
+            return;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(tag.getString("id"));
+        if (id == null) {
+            return;
+        }
+        BuiltInRegistries.ITEM.getOptional(id).ifPresent(item -> {
+            int count = tag.getByte("Count") & 255;
+            ItemStack stack = new ItemStack(item, count);
+            if (stack.isEmpty()) {
+                return;
+            }
+            if (tag.contains("tag", Tag.TAG_COMPOUND)) {
+                LegacyStackDataHelper.applyLegacyTag(stack, tag.getCompound("tag"));
+            }
+            tag.merge((CompoundTag) stack.save(registries, new CompoundTag()));
+        });
+    }
+
+    private static void migrateLegacyFluidStack(CompoundTag tag, HolderLookup.Provider registries) {
+
+        if (!tag.contains(TAG_FLUID_NAME, Tag.TAG_STRING) || !tag.contains(TAG_AMOUNT, Tag.TAG_ANY_NUMERIC)) {
+            return;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(tag.getString(TAG_FLUID_NAME));
+        if (id == null) {
+            return;
+        }
+        BuiltInRegistries.FLUID.getOptional(id).ifPresent(fluid -> {
+            FluidStack stack = new FluidStack(fluid, tag.getInt(TAG_AMOUNT));
+            if (stack.isEmpty()) {
+                return;
+            }
+            if (tag.contains("Tag", Tag.TAG_COMPOUND)) {
+                LegacyStackDataHelper.applyLegacyTag(stack, tag.getCompound("Tag"));
+            }
+            tag.merge((CompoundTag) stack.save(registries, new CompoundTag()));
+        });
     }
     // endregion
 
@@ -591,17 +833,29 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
 
     protected final void updateAugmentState() {
 
-        resetAttributes();
-        for (ItemStorageCoFH slot : augments) {
-            ItemStack augment = slot.getItemStack();
-            CompoundTag augmentData = AugmentDataHelper.getAugmentData(augment);
-            if (augmentData == null) {
-                continue;
-            }
-            setAttributesFromAugment(augmentData);
+        if (level != null) {
+            updateAugmentState(level.registryAccess());
         }
-        finalizeAttributes(EnchantmentHelper.deserializeEnchantments(enchantments));
-        augmentNBT = null;
+    }
+
+    private void updateAugmentState(HolderLookup.Provider registries) {
+
+        serializationProvider = registries;
+        try {
+            resetAttributes();
+            for (ItemStorageCoFH slot : augments) {
+                ItemStack augment = slot.getItemStack();
+                CompoundTag augmentData = AugmentDataHelper.getAugmentData(augment);
+                if (augmentData == null) {
+                    continue;
+                }
+                setAttributesFromAugment(augmentData);
+            }
+            finalizeAttributes(enchantments);
+        } finally {
+            augmentNBT = null;
+            serializationProvider = null;
+        }
     }
 
     protected final List<ItemStack> getAugmentsAsList() {
@@ -644,9 +898,9 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         // creativeSlots |= getAttributeMod(augmentData, TAG_AUGMENT_ITEM_CREATIVE) > 0;
     }
 
-    protected void finalizeAttributes(Map<Enchantment, Integer> enchantmentMap) {
+    protected void finalizeAttributes(ItemEnchantments enchantments) {
 
-        float holdingMod = getHoldingMod(enchantmentMap);
+        float holdingMod = getHoldingMod(enchantments);
         float baseMod = getAttributeModWithDefault(augmentNBT, TAG_AUGMENT_BASE_MOD, 1.0F);
 
         float energyStorageMod = holdingMod * baseMod * getAttributeModWithDefault(augmentNBT, TAG_AUGMENT_RF_STORAGE, 1.0F);
@@ -672,8 +926,11 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
             spawnXpOrbs(level, storedXp - xpStorage.getStored(), Vec3.atBottomCenterOf(worldPosition));
         }
 
-        CompoundTag filterNBT = filter.write(new CompoundTag());
-        filter = FilterRegistry.getFilter(getAttributeModString(augmentNBT, TAG_FILTER_TYPE), filterNBT, this);
+        HolderLookup.Provider registries = serializationProvider != null ? serializationProvider : level.registryAccess();
+        CompoundTag filterNBT = filter.write(registries, new CompoundTag());
+        filter = level == null
+                ? FilterRegistry.getFilter(getAttributeModString(augmentNBT, TAG_FILTER_TYPE), filterNBT, registries)
+                : FilterRegistry.getFilter(getAttributeModString(augmentNBT, TAG_FILTER_TYPE), filterNBT, this);
     }
 
     protected boolean defaultReconfigState() {
@@ -691,9 +948,9 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         return ThermalCoreConfig.defaultXPStorage.get();
     }
 
-    protected float getHoldingMod(Map<Enchantment, Integer> enchantmentMap) {
+    protected float getHoldingMod(ItemEnchantments enchantments) {
 
-        int holding = enchantmentMap.getOrDefault(HOLDING.get(), 0);
+        int holding = HoldingEnchantment.getLevel(enchantments);
         return 1 + holding / 2F;
     }
     // endregion
@@ -723,7 +980,9 @@ public abstract class AugmentableBlockEntity extends BlockEntityCoFH implements 
         itemCap = inventory.hasAccessibleSlots() ? inventory.getHandler(ACCESSIBLE) : null;
         fluidCap = tankInv.hasAccessibleTanks() ? tankInv.getHandler(ACCESSIBLE) : null;
 
-        invalidateCapabilities();
+        if (level != null) {
+            level.invalidateCapabilities(worldPosition);
+        }
     }
 
     public IEnergyStorage getEnergyCapability(@Nullable Direction side) {

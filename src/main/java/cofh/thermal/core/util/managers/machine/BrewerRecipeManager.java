@@ -17,9 +17,17 @@ import cofh.thermal.lib.util.recipes.internal.SimpleMachineRecipe;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -150,16 +158,30 @@ public class BrewerRecipeManager extends AbstractManager implements IRecipeManag
     @Override
     public void refresh(RecipeManager recipeManager) {
 
+        throw new IllegalStateException("BrewerRecipeManager requires dynamic registry access when recipes are refreshed");
+    }
+
+    @Override
+    public void refresh(RecipeManager recipeManager, HolderLookup.Provider registries) {
+
+        refresh(recipeManager, registries, ThermalCore.PROXY.getPotionBrewing());
+    }
+
+    @Override
+    public void refresh(RecipeManager recipeManager, HolderLookup.Provider registries, PotionBrewing potionBrewing) {
+
+        if (registries == null) {
+            throw new IllegalStateException("BrewerRecipeManager requires dynamic registry access when recipes are refreshed");
+        }
         clear();
-        var recipes = recipeManager.byType(BREWER_RECIPE.get());
-        for (var entry : recipes.entrySet()) {
-            addRecipe(entry.getValue().value());
+        var recipes = recipeManager.getAllRecipesFor(BREWER_RECIPE.get());
+        for (var entry : recipes) {
+            addRecipe(entry.value());
         }
 
         if (defaultPotionRecipes) {
-            // TODO: Solve this nonsense with NeoForge.
             ThermalCore.LOG.debug("Adding default Brewing Stand recipes to the Alchemical Imbuer...");
-            createConvertedRecipes();
+            createConvertedRecipes(registries, potionBrewing);
             for (var recipe : getConvertedRecipes()) {
                 addRecipe(recipe.value());
             }
@@ -175,14 +197,27 @@ public class BrewerRecipeManager extends AbstractManager implements IRecipeManag
         return convertedRecipes;
     }
 
-    protected void createConvertedRecipes() {
+    protected void createConvertedRecipes(HolderLookup.Provider registries, PotionBrewing brewing) {
 
-        for (PotionBrewing.Mix<Potion> mix : PotionBrewing.POTION_MIXES) {
-            createConvertedRecipe(mix.from, mix.ingredient, mix.to);
+        if (brewing == PotionBrewing.EMPTY) {
+            throw new IllegalStateException("Potion brewing data is unavailable while Thermal recipe managers are refreshing");
+        }
+        for (Holder.Reference<Potion> inputPotion : registries.lookupOrThrow(Registries.POTION).listElements().toList()) {
+            ItemStack inputStack = PotionContents.createItemStack(Items.POTION, inputPotion);
+            for (Item reagent : BuiltInRegistries.ITEM) {
+                ItemStack output = brewing.mix(new ItemStack(reagent), inputStack);
+                if (!output.is(Items.POTION)) {
+                    continue;
+                }
+                var outputPotion = output.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion();
+                if (outputPotion.isPresent() && !outputPotion.get().is(inputPotion)) {
+                    createConvertedRecipe(inputPotion, Ingredient.of(reagent), outputPotion.get());
+                }
+            }
         }
     }
 
-    protected boolean createConvertedRecipe(Potion inputPotion, Ingredient reagent, Potion outputPotion) {
+    protected boolean createConvertedRecipe(Holder<Potion> inputPotion, Ingredient reagent, Holder<Potion> outputPotion) {
 
         if (inputPotion == null || reagent == null || outputPotion == null) {
             return false;
@@ -191,9 +226,13 @@ public class BrewerRecipeManager extends AbstractManager implements IRecipeManag
         return true;
     }
 
-    protected RecipeHolder<BrewerRecipe> convert(Potion inputPotion, Ingredient reagent, Potion outputPotion) {
+    protected RecipeHolder<BrewerRecipe> convert(Holder<Potion> inputPotion, Ingredient reagent, Holder<Potion> outputPotion) {
 
-        return new RecipeHolder<>(new ResourceLocation(ID_THERMAL, "brewer_" + inputPotion.hashCode()),
+        String inputName = inputPotion.unwrapKey().map(key -> key.location().getPath()).orElse("unknown");
+        String outputName = outputPotion.unwrapKey().map(key -> key.location().getPath()).orElse("unknown");
+        ItemStack[] reagentStacks = reagent.getItems();
+        String reagentName = reagentStacks.length == 0 ? "unknown" : BuiltInRegistries.ITEM.getKey(reagentStacks[0].getItem()).getPath();
+        return new RecipeHolder<>(ResourceLocation.fromNamespaceAndPath(ID_THERMAL, "brewer_" + inputName + "_" + reagentName + "_" + outputName),
                 new BrewerRecipe(defaultEnergy, 0.0F,
                         Collections.singletonList(reagent),
                         Collections.singletonList(FluidIngredient.of(PotionFluid.getPotionAsFluid(defaultPotion, inputPotion))),

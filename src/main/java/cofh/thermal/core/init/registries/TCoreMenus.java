@@ -5,6 +5,7 @@ import cofh.thermal.core.common.inventory.TinkerBenchMenu;
 import cofh.thermal.core.common.inventory.device.*;
 import cofh.thermal.core.common.inventory.storage.EnergyCellMenu;
 import cofh.thermal.core.common.inventory.storage.FluidCellMenu;
+import cofh.thermal.core.common.inventory.storage.ItemCellMenu;
 import cofh.thermal.core.common.inventory.storage.SatchelMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
@@ -24,7 +25,6 @@ public class TCoreMenus {
     public static void register() {
 
         // CONTAINERS.register(ID_CHUNK_LOADER, () -> IMenuTypeExtension.create((windowId, inv, data) -> new ChunkLoaderContainer(windowId, ProxyUtils.getClientWorld(), data.readBlockPos(), inv, ProxyUtils.getClientPlayer())));
-        // CONTAINERS.register(ID_ITEM_CELL, () -> IMenuTypeExtension.create((windowId, inv, data) -> new ItemCellContainer(windowId, ProxyUtils.getClientWorld(), data.readBlockPos(), inv, ProxyUtils.getClientPlayer())));
     }
 
     public static final DeferredHolder<MenuType<?>, MenuType<DeviceHiveExtractorMenu>> DEVICE_HIVE_EXTRACTOR_CONTAINER = CONTAINERS.register(ID_DEVICE_HIVE_EXTRACTOR, () -> IMenuTypeExtension.create((windowId, inv, data) -> new DeviceHiveExtractorMenu(windowId, getClientWorld(), data.readBlockPos(), inv, getClientPlayer())));
@@ -44,6 +44,7 @@ public class TCoreMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<EnergyCellMenu>> ENERGY_CELL_CONTAINER = CONTAINERS.register(ID_ENERGY_CELL, () -> IMenuTypeExtension.create((windowId, inv, data) -> new EnergyCellMenu(windowId, getClientWorld(), data.readBlockPos(), inv, getClientPlayer())));
     public static final DeferredHolder<MenuType<?>, MenuType<FluidCellMenu>> FLUID_CELL_CONTAINER = CONTAINERS.register(ID_FLUID_CELL, () -> IMenuTypeExtension.create((windowId, inv, data) -> new FluidCellMenu(windowId, getClientWorld(), data.readBlockPos(), inv, getClientPlayer())));
+    public static final DeferredHolder<MenuType<?>, MenuType<ItemCellMenu>> ITEM_CELL_CONTAINER = CONTAINERS.register(ID_ITEM_CELL, () -> IMenuTypeExtension.create((windowId, inv, data) -> new ItemCellMenu(windowId, getClientWorld(), data.readBlockPos(), inv, getClientPlayer())));
 
     public static final DeferredHolder<MenuType<?>, MenuType<SatchelMenu>> SATCHEL_CONTAINER = CONTAINERS.register(ID_SATCHEL, () -> IMenuTypeExtension.create((windowId, inv, data) -> new SatchelMenu(windowId, inv, getClientPlayer())));
 

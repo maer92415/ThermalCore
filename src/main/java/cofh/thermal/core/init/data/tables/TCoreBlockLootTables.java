@@ -1,12 +1,18 @@
 package cofh.thermal.core.init.data.tables;
 
 import cofh.lib.init.data.loot.BlockLootSubProviderCoFH;
+import net.minecraft.core.HolderLookup;
 
 import static cofh.thermal.core.ThermalCore.BLOCKS;
 import static cofh.thermal.core.ThermalCore.ITEMS;
 import static cofh.thermal.lib.util.ThermalIDs.*;
 
 public class TCoreBlockLootTables extends BlockLootSubProviderCoFH {
+
+    public TCoreBlockLootTables(HolderLookup.Provider registries) {
+
+        super(registries);
+    }
 
     @Override
     protected void generate() {
@@ -47,6 +53,7 @@ public class TCoreBlockLootTables extends BlockLootSubProviderCoFH {
         createSimpleDropTable(regBlocks.get(ID_MACHINE_FRAME));
         createSimpleDropTable(regBlocks.get(ID_ENERGY_CELL_FRAME));
         createSimpleDropTable(regBlocks.get(ID_FLUID_CELL_FRAME));
+        createSimpleDropTable(regBlocks.get(ID_ITEM_CELL_FRAME));
 
         add(regBlocks.get(ID_OBSIDIAN_GLASS), createSilkTouchOnlyTable(regBlocks.get(ID_OBSIDIAN_GLASS)));
         add(regBlocks.get(ID_SIGNALUM_GLASS), createSilkTouchOnlyTable(regBlocks.get(ID_SIGNALUM_GLASS)));
@@ -96,6 +103,7 @@ public class TCoreBlockLootTables extends BlockLootSubProviderCoFH {
 
         createSyncDropTable(regBlocks.get(ID_ENERGY_CELL));
         createSyncDropTable(regBlocks.get(ID_FLUID_CELL));
+        createSyncDropTable(regBlocks.get(ID_ITEM_CELL));
     }
 
 }

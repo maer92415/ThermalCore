@@ -4,21 +4,20 @@ import cofh.thermal.core.ThermalCore;
 import cofh.thermal.core.util.recipes.dynamo.DisenchantmentFuel;
 import cofh.thermal.lib.util.managers.SingleItemFuelManager;
 import cofh.thermal.lib.util.recipes.internal.IDynamoFuel;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.neoforged.neoforge.capabilities.Capabilities;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static cofh.lib.util.Utils.getName;
 import static cofh.lib.util.Utils.getRegistryName;
@@ -68,11 +67,11 @@ public class DisenchantmentFuelManager extends SingleItemFuelManager {
         if (stack.isEmpty()) {
             return 0;
         }
-        Map<Enchantment, Integer> enchants = EnchantmentHelper.getEnchantments(stack);
+        var enchants = EnchantmentHelper.getEnchantmentsForCrafting(stack);
         int energy = 0;
 
-        for (Enchantment enchant : enchants.keySet()) {
-            energy += enchant.getMinCost(enchants.get(enchant));
+        for (var entry : enchants.entrySet()) {
+            energy += entry.getKey().value().getMinCost(entry.getIntValue());
         }
         energy += (enchants.size() * (enchants.size() + 1)) / 2;
         energy *= (DEFAULT_ENERGY / 2);
@@ -84,12 +83,21 @@ public class DisenchantmentFuelManager extends SingleItemFuelManager {
     @Override
     public void refresh(RecipeManager recipeManager) {
 
-        clear();
-        var recipes = recipeManager.byType(DISENCHANTMENT_FUEL.get());
-        for (var entry : recipes.entrySet()) {
-            addFuel(entry.getValue().value());
+        throw new IllegalStateException("DisenchantmentFuelManager requires dynamic registry access when recipes are refreshed");
+    }
+
+    @Override
+    public void refresh(RecipeManager recipeManager, HolderLookup.Provider registries) {
+
+        if (registries == null) {
+            throw new IllegalStateException("DisenchantmentFuelManager requires dynamic registry access when recipes are refreshed");
         }
-        createConvertedRecipes(recipeManager);
+        clear();
+        var recipes = recipeManager.getAllRecipesFor(DISENCHANTMENT_FUEL.get());
+        for (var entry : recipes) {
+            addFuel(entry.value());
+        }
+        createConvertedRecipes(registries);
     }
     // endregion
 
@@ -101,26 +109,26 @@ public class DisenchantmentFuelManager extends SingleItemFuelManager {
         return convertedFuels;
     }
 
-    protected void createConvertedRecipes(RecipeManager recipeManager) {
+    protected void createConvertedRecipes(HolderLookup.Provider registries) {
 
         List<ItemStack> books = new ArrayList<>();
-        for (Enchantment enchant : BuiltInRegistries.ENCHANTMENT) {
-            books.add(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(enchant, enchant.getMaxLevel())));
-        }
+        registries.lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(enchantment ->
+                books.add(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(enchantment, enchantment.value().getMaxLevel())))
+        );
         for (ItemStack book : books) {
             try {
                 if (getFuel(book) == null && validFuel(book)) {
                     convertedFuels.add(convert(book, getEnergy(book)));
                 }
             } catch (Exception e) { // pokemon!
-                ThermalCore.LOG.error(getRegistryName(book.getItem()) + " threw an exception when querying the fuel value as the mod author is doing non-standard things in their item code (possibly tag related). It may not display in JEI but should function as fuel.");
+                ThermalCore.LOG.error(getRegistryName(book.getItem()) + " threw an exception when querying the fuel value as the mod author is doing non-standard things in their item code (possibly tag related). It may not display in JEI but should function as fuel.", e);
             }
         }
     }
 
     protected RecipeHolder<DisenchantmentFuel> convert(ItemStack item, int energy) {
 
-        return new RecipeHolder<>(new ResourceLocation(ID_THERMAL, "disenchantment_" + getName(item)), new DisenchantmentFuel(energy, singletonList(Ingredient.of(item)), emptyList()));
+        return new RecipeHolder<>(ResourceLocation.fromNamespaceAndPath(ID_THERMAL, "disenchantment_" + getName(item)), new DisenchantmentFuel(energy, singletonList(Ingredient.of(item)), emptyList()));
     }
     // endregion
 }

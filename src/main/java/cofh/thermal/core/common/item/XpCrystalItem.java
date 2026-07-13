@@ -27,7 +27,7 @@ public class XpCrystalItem extends XpContainerItem implements IMultiModeItem {
 
         super(builder, xpCapacity);
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("stored"), (stack, world, living, seed) -> ((float) getStoredXp(stack)) / getCapacityXp(stack));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.withDefaultNamespace("stored"), (stack, world, living, seed) -> ((float) getStoredXp(stack)) / getCapacityXp(stack));
     }
 
     @Override
@@ -48,7 +48,7 @@ public class XpCrystalItem extends XpContainerItem implements IMultiModeItem {
         if (Utils.isClientWorld(worldIn) || Utils.isFakePlayer(entityIn) || getMode(stack) <= 0) {
             return;
         }
-        entityIn.getPersistentData().putLong(TAG_XP_TIMER, entityIn.level.getGameTime());
+        entityIn.getPersistentData().putLong(TAG_XP_TIMER, entityIn.level().getGameTime());
     }
 
     // region IXpContainerItem
@@ -63,7 +63,7 @@ public class XpCrystalItem extends XpContainerItem implements IMultiModeItem {
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 0.6F + 0.2F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 0.6F + 0.2F * getMode(stack));
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.xp_crystal.mode." + getMode(stack)));
     }
     // endregion

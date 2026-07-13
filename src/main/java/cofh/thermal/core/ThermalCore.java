@@ -11,9 +11,11 @@ import cofh.thermal.core.client.gui.TinkerBenchScreen;
 import cofh.thermal.core.client.gui.device.*;
 import cofh.thermal.core.client.gui.storage.EnergyCellScreen;
 import cofh.thermal.core.client.gui.storage.FluidCellScreen;
+import cofh.thermal.core.client.gui.storage.ItemCellScreen;
 import cofh.thermal.core.client.gui.storage.SatchelScreen;
 import cofh.thermal.core.client.renderer.entity.*;
 import cofh.thermal.core.client.renderer.entity.model.*;
+import cofh.thermal.core.client.renderer.tileentity.ItemCellRenderer;
 import cofh.thermal.core.common.config.*;
 import cofh.thermal.core.common.entity.explosive.DetonateUtils;
 import cofh.thermal.core.common.entity.monster.Basalz;
@@ -23,7 +25,7 @@ import cofh.thermal.core.common.fluid.RedstoneFluid;
 import cofh.thermal.core.init.registries.*;
 import cofh.thermal.lib.util.ThermalProxy;
 import cofh.thermal.lib.util.ThermalProxyClient;
-import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
@@ -32,9 +34,10 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.entity.SpawnPlacementTypes;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -55,7 +58,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
-import net.neoforged.neoforge.event.entity.SpawnPlacementRegisterEvent;
+import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
@@ -81,6 +84,7 @@ public class ThermalCore {
     public static final DeferredRegisterCoFH<Item> ITEMS = DeferredRegisterCoFH.create(BuiltInRegistries.ITEM, ID_THERMAL);
     public static final DeferredRegisterCoFH<Fluid> FLUIDS = DeferredRegisterCoFH.create(BuiltInRegistries.FLUID, ID_THERMAL);
     public static final DeferredRegisterCoFH<CreativeModeTab> CREATIVE_TABS = DeferredRegisterCoFH.create(BuiltInRegistries.CREATIVE_MODE_TAB, ID_THERMAL);
+    public static final DeferredRegisterCoFH<ArmorMaterial> ARMOR_MATERIALS = DeferredRegisterCoFH.create(Registries.ARMOR_MATERIAL, ID_THERMAL);
     public static final DeferredRegisterCoFH<MobEffect> EFFECTS = DeferredRegisterCoFH.create(BuiltInRegistries.MOB_EFFECT, ID_THERMAL);
 
     public static final DeferredRegisterCoFH<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegisterCoFH.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, ID_THERMAL);
@@ -94,7 +98,7 @@ public class ThermalCore {
     public static final DeferredRegisterCoFH<PlacementModifierType<?>> PLACEMENT_MODIFIERS = DeferredRegisterCoFH.create(Registries.PLACEMENT_MODIFIER_TYPE, ID_THERMAL);
 
     public static final DeferredRegisterCoFH<FluidType> FLUID_TYPES = DeferredRegisterCoFH.create(NeoForgeRegistries.Keys.FLUID_TYPES, ID_THERMAL);
-    public static final DeferredRegisterCoFH<Codec<? extends IGlobalLootModifier>> LOOT_SERIALIZERS = DeferredRegisterCoFH.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, ID_THERMAL);
+    public static final DeferredRegisterCoFH<MapCodec<? extends IGlobalLootModifier>> LOOT_SERIALIZERS = DeferredRegisterCoFH.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, ID_THERMAL);
 
     public ThermalCore(ModContainer modContainer, IEventBus modEventBus) {
 
@@ -122,6 +126,7 @@ public class ThermalCore {
         ITEMS.register(modEventBus);
         FLUIDS.register(modEventBus);
         CREATIVE_TABS.register(modEventBus);
+        ARMOR_MATERIALS.register(modEventBus);
         EFFECTS.register(modEventBus);
 
         BLOCK_ENTITIES.register(modEventBus);
@@ -203,6 +208,8 @@ public class ThermalCore {
 
     private void entityRendererSetup(final EntityRenderersEvent.RegisterRenderers event) {
 
+        event.registerBlockEntityRenderer(TCoreBlockEntities.ITEM_CELL_TILE.get(), ItemCellRenderer::new);
+
         event.registerEntityRenderer(THROWN_FLORB.get(), ThrownItemRenderer::new);
 
         for (var grenade : DetonateUtils.GRENADES) {
@@ -223,11 +230,11 @@ public class ThermalCore {
         event.registerEntityRenderer(BLIZZ_PROJECTILE.get(), BlizzProjectileRenderer::new);
     }
 
-    private void spawnPlacementSetup(final SpawnPlacementRegisterEvent event) {
+    private void spawnPlacementSetup(final RegisterSpawnPlacementsEvent event) {
 
-        event.register(BASALZ.get(), SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Basalz::canSpawn, SpawnPlacementRegisterEvent.Operation.REPLACE);
-        event.register(BLITZ.get(), SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Blitz::canSpawn, SpawnPlacementRegisterEvent.Operation.REPLACE);
-        event.register(BLIZZ.get(), SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Blizz::canSpawn, SpawnPlacementRegisterEvent.Operation.REPLACE);
+        event.register(BASALZ.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Basalz::canSpawn, RegisterSpawnPlacementsEvent.Operation.REPLACE);
+        event.register(BLITZ.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Blitz::canSpawn, RegisterSpawnPlacementsEvent.Operation.REPLACE);
+        event.register(BLIZZ.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Blizz::canSpawn, RegisterSpawnPlacementsEvent.Operation.REPLACE);
     }
 
     private void capabilitySetup(RegisterCapabilitiesEvent event) {
@@ -253,8 +260,7 @@ public class ThermalCore {
         event.register(SATCHEL_CONTAINER.get(), SatchelScreen::new);
         event.register(ENERGY_CELL_CONTAINER.get(), EnergyCellScreen::new);
         event.register(FLUID_CELL_CONTAINER.get(), FluidCellScreen::new);
-
-        // event.register(ITEM_CELL_CONTAINER, ItemCellScreen::new);
+        event.register(ITEM_CELL_CONTAINER.get(), ItemCellScreen::new);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

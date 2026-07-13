@@ -1,210 +1,165 @@
 plugins {
-    id 'java'
+    id 'java-library'
     id 'maven-publish'
-
-    id 'com.matthewprenger.cursegradle' version '1.4.0'
-    id 'com.modrinth.minotaur' version "2.+"
-
-    id 'net.neoforged.gradle.userdev' version '7.0.97'
+    id 'net.neoforged.moddev' version '2.0.141'
+    id 'idea'
 }
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+
+sourceSets.main.resources {
+    srcDir('src/generated/resources')
+    exclude('**/.cache/**')
+}
+
+repositories {
+    maven {
+        name = 'portLocal'
+        url = uri("${rootDir}/../local-maven")
+        content { includeGroup 'com.teamcofh' }
     }
-    withSourcesJar()
-    // withJavadocJar()
+    maven {
+        name = 'BlameJared'
+        url = 'https://maven.blamejared.com/'
+        content {
+            includeGroup 'mezz.jei'
+            includeGroup 'vazkii.patchouli'
+        }
+    }
+    maven {
+        name = 'Curios'
+        url = 'https://maven.theillusivec4.top/'
+        content { includeGroup 'top.theillusivec4.curios' }
+    }
 }
 
-sourceSets.main.resources.srcDirs += "src/main/generated"
-
-group = 'com.teamcofh'
 base {
     archivesName = "${mod_id}_core"
 }
 
-def buildVersion = "${mod_version}." + (System.getenv("BUILD_NUMBER") ?: '0')
-version = "${mc_version}-${buildVersion}"
-println "Starting build of ${archivesBaseName}, Version: ${mod_version}"
-println "Using NeoForge: ${neo_version}, for Minecraft: ${mc_version}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.withSourcesJar()
 
-minecraft {
-    accessTransformers.file file("src/main/resources/META-INF/accesstransformer.cfg")
-}
+neoForge {
+    version = project.neo_version
 
-def signProps = [:]
-if (System.getenv('KEY_STORE')) {
-    println 'Using Env variables for jar signing.'
-    signProps['keyStore'] = System.getenv('KEY_STORE')
-    file(System.getenv('KEY_STORE_PROPS')).withReader {
-        def props = new Properties()
-        props.load(it)
-        signProps.putAll(props)
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
     }
-} else if (project.hasProperty('keyStore')) {
-    println 'Using Project properties for jar signing.'
-    signProps['keyStore'] = project.getProperty('keyStore')
-    signProps['storePass'] = project.getProperty('keyStorePass')
-    signProps['alias'] = project.getProperty('keyStoreAlias')
-    signProps['keyPass'] = project.getProperty('keyStoreKeyPass')
-} else {
-    println 'No signing secrets found, build will not be signed.'
-}
 
-//if (System.getenv('CURSEFORGE_KEY') || project.hasProperty('curseforgeKey')) {
-//    println "Enabling CurseForge config."
-//    tasks.named('curseforge').configure { dependsOn(jar) }
-//
-//    curseforge {
-//        apiKey = System.getenv("CURSEFORGE_KEY") ?: project.findProperty("curseforgeKey")
-//
-//        project {
-//            id = ''
-//            changelogType = 'markdown'
-//            changelog = "[Changelog on GitHub - ${version}](https://raw.githubusercontent.com/cofh/version/main/${mod_id}/changelog.md)"
-//            releaseType = "${release_type}"
-//            mainArtifact(jar)
-//            addGameVersion "Java ${java_version}"
-//            addGameVersion "${mc_version}"
-//        }
-//    }
-//}
-//
-//if (System.getenv('MODRINTH_TOKEN') || project.hasProperty('modrinthToken')) {
-//    println "Enabling Modrinth config."
-//    tasks.named('modrinth').configure { dependsOn(jar) }
-//
-//    modrinth {
-//        token = System.getenv("MODRINTH_TOKEN") ?: project.findProperty("modrinthToken")
-//        projectId = ''
-//        versionNumber = "${mod_version}"
-//        versionType = "${release_type}"
-//        changelog = "[Changelog on GitHub - ${version}](https://raw.githubusercontent.com/cofh/version/main/${mod_id}/changelog.md)"
-//        uploadFile = jar
-//        gameVersions = ["${mc_version}"]
-//    }
-//}
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
 
-processResources {
-    filesMatching('META-INF/mods.toml') {
-        expand 'file': ['jarVersion': mod_version],
-                'mc_version': mc_version,
-                'neo_version': neo_version,
-                'lang_version': neo_version.split('\\.')[0],
-                'cofh_core_version_range': "[${cofh_core_version.replace(".+", "")},${cofh_core_max_version})"
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        data {
+            data()
+            programArguments.addAll '--mod', project.mod_id, '--all',
+                    '--output', file('src/generated/resources/').absolutePath,
+                    '--existing', file('src/main/resources/').absolutePath
+        }
+
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
     }
 }
 
-repositories {
-    mavenLocal()
-    maven { url 'https://maven.covers1624.net/' }
-    maven { url 'https://maven.blamejared.com/' }
-    maven { url 'https://maven.theillusivec4.top/' }
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
 }
 
 dependencies {
-    implementation("net.neoforged:neoforge:${neo_version}")
-    implementation "com.teamcofh:cofh_core:${mc_version}-${cofh_core_version}+"
+    implementation "com.teamcofh:cofh_core:${cofh_core_version}"
 
-    implementation("mezz.jei:jei-${mc_version}-neoforge:${jei_version}") {
-        transitive false
-    }
-    implementation("vazkii.patchouli:Patchouli:${patchouli_version}") {
-        transitive false
-    }
-    implementation("top.theillusivec4.curios:curios-neoforge:${curios_version}") {
-        transitive false
-    }
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+
+    compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
+    localRuntime "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+
+    compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}:api"
+    localRuntime "vazkii.patchouli:Patchouli:${patchouli_version}"
 }
 
-def commonManifest = {
-    attributes([
-            'Specification-Title'     : "${mod_name}",
-            'Specification-Vendor'    : 'Team CoFH',
-            'Specification-Version'   : "${mc_version}",
-            'Implementation-Title'    : "${mod_id}",
-            'Implementation-Vendor'   : 'Team CoFH',
-            'Implementation-Version'  : "${mod_version}",
-            'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
-    ])
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var replaceProperties = [
+            minecraft_version       : minecraft_version,
+            minecraft_version_range : minecraft_version_range,
+            neo_version             : neo_version,
+            loader_version_range    : loader_version_range,
+            mod_id                  : mod_id,
+            mod_name                : mod_name,
+            mod_license             : mod_license,
+            mod_version             : mod_version,
+            cofh_core_version       : cofh_core_version,
+            cofh_core_max_version   : cofh_core_max_version,
+            jei_version             : jei_version,
+            curios_version          : curios_version,
+            patchouli_version       : patchouli_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
 }
 
-tasks.register("signJar") {
-    dependsOn("jar")
-
-    doFirst {
-        def args = [:]
-        args['jar'] = jar.archiveFile.get().asFile
-        if (System.getenv("KEY_STORE")) {
-            args['keyStore'] = System.getenv("KEY_STORE")
-            file(System.getenv("KEY_STORE_PROPS")).withReader {
-                def props = new Properties()
-                props.load(it)
-                args.addAll(props)
-            }
-        } else if (project.hasProperty('keyStore')) {
-            args['keyStore'] = project.getProperty('keyStore')
-            args['alias'] = project.getProperty('keyStoreAlias')
-            args['storePass'] = project.getProperty('keyStorePass')
-            args['keyPass'] = project.getProperty('keyStoreKeyPass')
-        } else {
-            println "No signing properties."
-            state.setOutcome(org.gradle.api.internal.tasks.TaskExecutionOutcome.UP_TO_DATE)
-            didWork = false
-            return
-        }
-        project.ant.invokeMethod('signjar', args)
-    }
-}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
 
 publishing {
-    repositories {
-        if (System.getenv('MAVEN_PASS')) {
-            maven {
-                url 'https://nexus.covers1624.net/repository/cofh-releases/'
-                credentials {
-                    username 'kinglemming'
-                    password System.getenv('MAVEN_PASS')
-                }
-            }
+    publications {
+        register('mavenJava', MavenPublication) {
+            artifactId = "${mod_id}_core"
+            from components.java
         }
     }
-    publications {
-        mod(MavenPublication) {
-            groupId project.group
-            artifactId project.archivesBaseName
-            version project.version
-            artifact jar
-            artifact sourcesJar
-
-            pom {
-                name = archivesBaseName
-                description = archivesBaseName
-                url = "https://github.com/CoFH/${project.name}"
-                scm {
-                    url = "https://github.com/CoFH/${project.name}"
-                    connection = "scm:git:git://github.com/CoFH/${project.name}.git"
-                    connection = "scm:git:git@github.com:CoFH/${project.name}.git"
-                }
-
-                issueManagement {
-                    system = 'discord'
-                    url = 'https://discord.gg/uRKrnbH'
-                }
-                licenses {
-                    license {
-                        name = 'Don\'t Be a Jerk v2'
-                        url = "https://github.com/CoFH/${project.name}/blob/main/README.md"
-                        distribution = 'repo'
-                    }
-                }
-                developers {
-                    developer {
-                        id = 'teamcofh'
-                        name = 'Team CoFH'
-                    }
-                }
-            }
+    repositories {
+        maven {
+            name = 'portLocal'
+            url = uri("${rootDir}/../local-maven")
         }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs.addAll(['-Xmaxerrs', '1000', '-Xmaxwarns', '1000'])
+}
+
+tasks.named('runServer', JavaExec).configure {
+    standardInput = System.in
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
     }
 }

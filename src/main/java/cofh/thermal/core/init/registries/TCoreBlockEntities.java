@@ -5,6 +5,13 @@ import cofh.thermal.core.common.block.entity.TinkerBenchBlockEntity;
 import cofh.thermal.core.common.block.entity.device.*;
 import cofh.thermal.core.common.block.entity.storage.EnergyCellBlockEntity;
 import cofh.thermal.core.common.block.entity.storage.FluidCellBlockEntity;
+import cofh.thermal.core.common.block.entity.storage.ItemCellBlockEntity;
+import cofh.lib.api.item.IEnergyContainerItem;
+import cofh.lib.api.item.IFluidContainerItem;
+import cofh.lib.api.item.IInventoryContainerItem;
+import cofh.lib.common.energy.EnergyContainerItemWrapper;
+import cofh.lib.common.fluid.FluidContainerItemWrapper;
+import cofh.lib.common.inventory.InventoryContainerItemWrapper;
 import cofh.thermal.lib.common.block.entity.AugmentableBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -27,7 +34,6 @@ public class TCoreBlockEntities {
 
         // TILE_ENTITIES.register(ID_CHUNK_LOADER, () -> TileEntityType.Builder.of(DeviceChunkLoaderTile::new, CHUNK_LOADER_BLOCK).build(null));
 
-        // TILE_ENTITIES.register(ID_ITEM_CELL, () -> TileEntityType.Builder.of(ItemCellTile::new, ITEM_CELL_BLOCK).build(null));
     }
 
     public static void capabilitySetup(RegisterCapabilitiesEvent event) {
@@ -49,7 +55,8 @@ public class TCoreBlockEntities {
                 CHARGE_BENCH_TILE.get(),
 
                 ENERGY_CELL_TILE.get(),
-                FLUID_CELL_TILE.get()
+                FLUID_CELL_TILE.get(),
+                ITEM_CELL_TILE.get()
         );
 
         for (var type : entities) {
@@ -57,6 +64,10 @@ public class TCoreBlockEntities {
             event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, type, (blockEntity, side) -> ((AugmentableBlockEntity) blockEntity).getFluidHandlerCapability(side));
             event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, type, (blockEntity, side) -> ((AugmentableBlockEntity) blockEntity).getEnergyCapability(side));
         }
+
+        event.registerItem(Capabilities.EnergyStorage.ITEM, (stack, context) -> new EnergyContainerItemWrapper(stack, (IEnergyContainerItem) stack.getItem()), BLOCKS.get(ID_ENERGY_CELL));
+        event.registerItem(Capabilities.FluidHandler.ITEM, (stack, context) -> new FluidContainerItemWrapper(stack, (IFluidContainerItem) stack.getItem()), BLOCKS.get(ID_FLUID_CELL));
+        event.registerItem(Capabilities.ItemHandler.ITEM, (stack, context) -> new InventoryContainerItemWrapper(stack, (IInventoryContainerItem) stack.getItem()), BLOCKS.get(ID_ITEM_CELL));
     }
 
     public static final Supplier<BlockEntityType<?>> DEVICE_HIVE_EXTRACTOR_TILE = BLOCK_ENTITIES.register(ID_DEVICE_HIVE_EXTRACTOR, () -> BlockEntityType.Builder.of(DeviceHiveExtractorBlockEntity::new, BLOCKS.get(ID_DEVICE_HIVE_EXTRACTOR)).build(null));
@@ -76,5 +87,6 @@ public class TCoreBlockEntities {
 
     public static final Supplier<BlockEntityType<?>> ENERGY_CELL_TILE = BLOCK_ENTITIES.register(ID_ENERGY_CELL, () -> BlockEntityType.Builder.of(EnergyCellBlockEntity::new, BLOCKS.get(ID_ENERGY_CELL)).build(null));
     public static final Supplier<BlockEntityType<?>> FLUID_CELL_TILE = BLOCK_ENTITIES.register(ID_FLUID_CELL, () -> BlockEntityType.Builder.of(FluidCellBlockEntity::new, BLOCKS.get(ID_FLUID_CELL)).build(null));
+    public static final Supplier<BlockEntityType<ItemCellBlockEntity>> ITEM_CELL_TILE = BLOCK_ENTITIES.register(ID_ITEM_CELL, () -> BlockEntityType.Builder.of(ItemCellBlockEntity::new, BLOCKS.get(ID_ITEM_CELL)).build(null));
 
 }

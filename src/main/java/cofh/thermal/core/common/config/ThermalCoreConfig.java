@@ -145,6 +145,23 @@ public class ThermalCoreConfig implements IBaseConfig {
         SatchelItem.setBannedItems(listSatchelBans.get());
     }
 
+    /**
+     * Trade lists are first assembled during the initial datapack reload, before a
+     * world-specific SERVER config is attached. Use the declared default for that
+     * first pass and the live server value for every later reload.
+     */
+    public static boolean areVillagerTradesEnabled() {
+
+        ModConfigSpec spec = ThermalCore.CONFIG_MANAGER.getServerSpec();
+        return spec == null || !spec.isLoaded() ? true : enableVillagerTrades.get();
+    }
+
+    public static boolean areWandererTradesEnabled() {
+
+        ModConfigSpec spec = ThermalCore.CONFIG_MANAGER.getServerSpec();
+        return spec == null || !spec.isLoaded() ? true : enableWandererTrades.get();
+    }
+
     // region VARIABLES
     public static int deviceAugments = 3;
     public static int dynamoAugments = 4;

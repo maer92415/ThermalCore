@@ -38,7 +38,7 @@ public class ThermalTNTEntity extends PrimedTntCoFH {
     @Override
     public void detonate(Vec3 pos) {
 
-        detonateAction.detonate(level, this, getOwner(), this.position(), radius, effectDuration, effectAmplifier);
+        detonateAction.detonate(level(), this, getOwner(), this.position(), radius, effectDuration, effectAmplifier);
     }
 
     @Override

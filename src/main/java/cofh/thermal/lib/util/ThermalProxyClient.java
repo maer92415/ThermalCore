@@ -8,9 +8,17 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.phys.Vec3;
 
 public class ThermalProxyClient extends ThermalProxy {
+
+    @Override
+    public PotionBrewing getPotionBrewing() {
+
+        Level level = Minecraft.getInstance().level;
+        return level == null ? PotionBrewing.EMPTY : level.potionBrewing();
+    }
 
     @Override
     public void spawnDiffuserParticles(DevicePotionDiffuserBlockEntity tile) {

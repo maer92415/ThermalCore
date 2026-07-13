@@ -13,9 +13,11 @@ import cofh.thermal.core.common.block.entity.TinkerBenchBlockEntity;
 import cofh.thermal.core.common.block.entity.device.*;
 import cofh.thermal.core.common.block.entity.storage.EnergyCellBlockEntity;
 import cofh.thermal.core.common.block.entity.storage.FluidCellBlockEntity;
+import cofh.thermal.core.common.block.entity.storage.ItemCellBlockEntity;
 import cofh.thermal.core.common.config.ThermalCoreConfig;
 import cofh.thermal.core.common.item.EnergyCellBlockItem;
 import cofh.thermal.core.common.item.FluidCellBlockItem;
+import cofh.thermal.core.common.item.ItemCellBlockItem;
 import cofh.thermal.lib.common.block.StorageCellBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -151,7 +153,7 @@ public class TCoreBlocks {
         devicesTab(200, registerBlock(ID_MACHINE_FRAME, () -> new Block(of().sound(SoundType.LANTERN).strength(2.0F).noOcclusion())));
         devicesTab(200, registerBlock(ID_ENERGY_CELL_FRAME, () -> new Block(of().sound(SoundType.LANTERN).strength(2.0F).noOcclusion())));
         devicesTab(200, registerBlock(ID_FLUID_CELL_FRAME, () -> new Block(of().sound(SoundType.LANTERN).strength(2.0F).noOcclusion())));
-        // registerBlock(ID_ITEM_CELL_FRAME, () -> new Block(of().sound(SoundType.LANTERN).strength(2.0F).harvestTool(ToolType.PICKAXE).noOcclusion()));
+        devicesTab(200, registerBlock(ID_ITEM_CELL_FRAME, () -> new Block(of().sound(SoundType.LANTERN).strength(2.0F).requiresCorrectToolForDrops().noOcclusion())));
 
         blocksTab(registerBlock(ID_OBSIDIAN_GLASS, () -> new HardenedGlassBlock(of().mapColor(PODZOL).strength(5.0F, 1000.0F).sound(SoundType.GLASS).noOcclusion())));
         blocksTab(registerBlock(ID_SIGNALUM_GLASS, () -> new SignalumGlassBlock(of().mapColor(COLOR_RED).strength(5.0F, 1000.0F).sound(SoundType.GLASS).lightLevel(lightValue(7)).noOcclusion()), Rarity.UNCOMMON));
@@ -210,6 +212,7 @@ public class TCoreBlocks {
 
         devicesTab(40, registerBlock(ID_ENERGY_CELL, () -> new StorageCellBlock(of().sound(SoundType.LANTERN).strength(2.0F).noOcclusion(), EnergyCellBlockEntity.class, ENERGY_CELL_TILE), () -> new EnergyCellBlockItem(BLOCKS.get(ID_ENERGY_CELL), itemProperties()).setNumSlots(storageAugs).setAugValidator(ENERGY_STORAGE_VALIDATOR)));
         devicesTab(40, registerBlock(ID_FLUID_CELL, () -> new StorageCellBlock(of().sound(SoundType.LANTERN).strength(2.0F).noOcclusion(), FluidCellBlockEntity.class, FLUID_CELL_TILE), () -> new FluidCellBlockItem(BLOCKS.get(ID_FLUID_CELL), itemProperties()).setNumSlots(storageAugs).setAugValidator(FluidCellBlockEntity.AUG_VALIDATOR)));
+        devicesTab(40, registerBlock(ID_ITEM_CELL, () -> new StorageCellBlock(of().sound(SoundType.LANTERN).strength(2.0F).noOcclusion(), ItemCellBlockEntity.class, ITEM_CELL_TILE::get), () -> new ItemCellBlockItem(BLOCKS.get(ID_ITEM_CELL), itemProperties()).setNumSlots(storageAugs).setAugValidator(ItemCellBlockEntity.AUG_VALIDATOR)));
     }
 
     private static void setupVanilla() {

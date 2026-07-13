@@ -128,7 +128,6 @@ public class SatchelMenu extends ContainerMenuCoFH implements ISecurable {
     @Override
     public void removed(Player playerIn) {
 
-        itemInventory.write(containerItem.getOrCreateInvTag(containerStack));
         containerItem.onContainerInventoryChanged(containerStack);
         super.removed(playerIn);
     }

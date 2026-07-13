@@ -55,7 +55,7 @@ public class ThermalTNTMinecart extends AbstractTNTMinecart {
     @Override
     public void detonate(Vec3 pos) {
 
-        detonateAction.detonate(level, this, null, pos, radius, effectDuration, effectAmplifier);
+        detonateAction.detonate(level(), this, null, pos, radius, effectDuration, effectAmplifier);
     }
 
 }

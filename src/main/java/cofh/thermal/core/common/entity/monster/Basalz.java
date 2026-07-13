@@ -28,7 +28,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -63,10 +63,10 @@ public class Basalz extends Monster {
 
         super(type, world);
 
-        this.setPathfindingMalus(BlockPathTypes.WATER, -1.0F);
-        this.setPathfindingMalus(BlockPathTypes.LAVA, 2.0F);
-        this.setPathfindingMalus(BlockPathTypes.DANGER_FIRE, 0.0F);
-        this.setPathfindingMalus(BlockPathTypes.DAMAGE_FIRE, 0.0F);
+        this.setPathfindingMalus(PathType.WATER, -1.0F);
+        this.setPathfindingMalus(PathType.LAVA, 2.0F);
+        this.setPathfindingMalus(PathType.DANGER_FIRE, 0.0F);
+        this.setPathfindingMalus(PathType.DAMAGE_FIRE, 0.0F);
 
         this.xpReward = 10;
     }
@@ -94,10 +94,10 @@ public class Basalz extends Monster {
     }
 
     @Override
-    protected void defineSynchedData() {
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
 
-        super.defineSynchedData();
-        this.entityData.define(ANGRY, (byte) 16);
+        super.defineSynchedData(builder);
+        builder.define(ANGRY, (byte) 16);
     }
 
     @Override
@@ -124,23 +124,23 @@ public class Basalz extends Monster {
         if (!this.onGround() && this.getDeltaMovement().y < 0.0D) {
             this.setDeltaMovement(this.getDeltaMovement().multiply(1.0D, 0.6D, 1.0D));
         }
-        if (this.level.isClientSide) {
+        if (level().isClientSide) {
             //if (this.random.nextInt(256) == 0 && !this.isSilent()) {
             //    this.playSound(SOUND_BASALZ_ROAM, 0.5F + 0.25F * this.random.nextFloat(), this.random.nextFloat() * 0.7F + 0.3F);
             //}
             if (this.isAngry() && this.random.nextInt(2) == 0) {
-                this.level.addParticle(ParticleTypes.FALLING_LAVA, this.getRandomX(0.5D), this.getRandomY(), this.getRandomZ(0.5D), 0.0D, 0.0D, 0.0D);
+                level().addParticle(ParticleTypes.FALLING_LAVA, this.getRandomX(0.5D), this.getRandomY(), this.getRandomZ(0.5D), 0.0D, 0.0D, 0.0D);
             }
             ++angerTime;
         } else if (isAlive() && isAngry() && attackTime <= 0 && getOrbit() > 0) {
             Vec3 pos = this.position();
-            for (Entity target : level.getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(4.0F, 1.0f, 4.0F))) {
+            for (Entity target : level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(4.0F, 1.0f, 4.0F))) {
                 if (!(target instanceof Basalz) && distanceToSqr(target) < 12.25 && hasLineOfSight(target)) {
                     attackTime = 15;
                     Vec3 targetPos = target.position();
                     Vec3 offset = targetPos.subtract(pos).normalize().cross(VERT).scale(0.5);
 
-                    BasalzProjectile projectile = new BasalzProjectile(targetPos.x + offset.x, getY() + this.getBbHeight() * 0.5F, targetPos.z + offset.z, 0, 0, 0, level);
+                    BasalzProjectile projectile = new BasalzProjectile(targetPos.x + offset.x, getY() + this.getBbHeight() * 0.5F, targetPos.z + offset.z, 0, 0, 0, level());
                     projectile.setDeltaMovement(-offset.x, 0, -offset.z);
                     projectile.setOwner(this);
                     projectile.onHit(new EntityHitResult(target));
@@ -166,7 +166,7 @@ public class Basalz extends Monster {
     @Override
     public boolean canBeAffected(MobEffectInstance effect) {
 
-        return super.canBeAffected(effect) && !effect.getEffect().equals(SUNDERED.get());
+        return super.canBeAffected(effect) && !effect.getEffect().is(SUNDERED.getKey());
     }
 
     @Override
@@ -233,7 +233,7 @@ public class Basalz extends Monster {
     public void onSyncedDataUpdated(EntityDataAccessor<?> data) {
 
         super.onSyncedDataUpdated(data);
-        if (level.isClientSide && data.equals(ANGRY) && (isAngry() != wasAngry)) {
+        if (level().isClientSide && data.equals(ANGRY) && (isAngry() != wasAngry)) {
             angerTime = Math.max(0, DEPLOY_TIME - angerTime);
             wasAngry = isAngry();
         }
@@ -305,7 +305,7 @@ public class Basalz extends Monster {
                     basalz.getLookControl().setLookAt(target, 10.0F, 10.0F);
                     if (!basalz.isAngry()) {
                         basalz.setAngry(true);
-                        basalz.level.playSound(null, pos.x + 0.5D, pos.y + 0.5D, pos.z + 0.5D, SOUND_BASALZ_SHOOT.get(), SoundSource.HOSTILE, 2.5F, (basalz.random.nextFloat() - 0.5F) * 0.2F + 1.0F);
+                        basalz.level().playSound(null, pos.x + 0.5D, pos.y + 0.5D, pos.z + 0.5D, SOUND_BASALZ_SHOOT.get(), SoundSource.HOSTILE, 2.5F, (basalz.random.nextFloat() - 0.5F) * 0.2F + 1.0F);
                         navTime = 0;
                     }
                     if (distSqr < 2.25) {

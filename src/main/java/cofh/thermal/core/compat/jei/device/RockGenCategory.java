@@ -76,9 +76,15 @@ public class RockGenCategory implements IRecipeCategory<RecipeHolder<RockGenMapp
     }
 
     @Override
-    public IDrawable getBackground() {
+    public int getWidth() {
 
-        return background;
+        return background.getWidth();
+    }
+
+    @Override
+    public int getHeight() {
+
+        return background.getHeight();
     }
 
     @Override
@@ -102,7 +108,7 @@ public class RockGenCategory implements IRecipeCategory<RecipeHolder<RockGenMapp
 
         if (adjacent instanceof LiquidBlock liquidBlock) {
             builder.addSlot(RecipeIngredientRole.INPUT, 45, 13)
-                    .addIngredients(NeoForgeTypes.FLUID_STACK, List.of(new FluidStack(liquidBlock.getFluid(), BUCKET_VOLUME)))
+                    .addIngredients(NeoForgeTypes.FLUID_STACK, List.of(new FluidStack(liquidBlock.fluid, BUCKET_VOLUME)))
                     .setFluidRenderer(BUCKET_VOLUME, false, 16, 16);
         } else if (adjacent != Blocks.AIR) {
             builder.addSlot(RecipeIngredientRole.INPUT, 45, 13)
@@ -110,7 +116,7 @@ public class RockGenCategory implements IRecipeCategory<RecipeHolder<RockGenMapp
         }
         if (below instanceof LiquidBlock liquidBlock) {
             builder.addSlot(RecipeIngredientRole.INPUT, 34, 34)
-                    .addIngredients(NeoForgeTypes.FLUID_STACK, List.of(new FluidStack(liquidBlock.getFluid(), BUCKET_VOLUME)))
+                    .addIngredients(NeoForgeTypes.FLUID_STACK, List.of(new FluidStack(liquidBlock.fluid, BUCKET_VOLUME)))
                     .setFluidRenderer(BUCKET_VOLUME, false, 16, 16);
         } else if (below != Blocks.AIR) {
             builder.addSlot(RecipeIngredientRole.INPUT, 34, 34)
@@ -121,6 +127,7 @@ public class RockGenCategory implements IRecipeCategory<RecipeHolder<RockGenMapp
     @Override
     public void draw(RecipeHolder<RockGenMapping> recipe, IRecipeSlotsView recipeSlotsView, GuiGraphics guiGraphics, double mouseX, double mouseY) {
 
+        background.draw(guiGraphics, 0, 0);
         if (recipe.value().getBelow() != Blocks.AIR) {
             slot.draw(guiGraphics, 33, 33);
         }
@@ -130,4 +137,3 @@ public class RockGenCategory implements IRecipeCategory<RecipeHolder<RockGenMapp
     }
 
 }
-

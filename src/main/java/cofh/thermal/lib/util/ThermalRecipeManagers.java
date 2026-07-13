@@ -1,6 +1,8 @@
 package cofh.thermal.lib.util;
 
 import cofh.thermal.lib.util.managers.IManager;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.item.crafting.RecipeManager;
 
 import java.util.ArrayList;
@@ -12,6 +14,8 @@ public class ThermalRecipeManagers {
 
     private RecipeManager clientRecipeManager;
     private RecipeManager serverRecipeManager;
+    private HolderLookup.Provider clientRegistries;
+    private HolderLookup.Provider serverRegistries;
     private final List<IManager> managers = new ArrayList<>();
 
     public static ThermalRecipeManagers instance() {
@@ -22,11 +26,25 @@ public class ThermalRecipeManagers {
     public void setClientRecipeManager(RecipeManager recipeManager) {
 
         this.clientRecipeManager = recipeManager;
+        this.clientRegistries = null;
+    }
+
+    public void setClientRecipeManager(RecipeManager recipeManager, HolderLookup.Provider registries) {
+
+        this.clientRecipeManager = recipeManager;
+        this.clientRegistries = registries;
     }
 
     public void setServerRecipeManager(RecipeManager recipeManager) {
 
         this.serverRecipeManager = recipeManager;
+        this.serverRegistries = null;
+    }
+
+    public void setServerRecipeManager(RecipeManager recipeManager, HolderLookup.Provider registries) {
+
+        this.serverRecipeManager = recipeManager;
+        this.serverRegistries = registries;
     }
 
     public static void registerManager(IManager manager) {
@@ -49,7 +67,17 @@ public class ThermalRecipeManagers {
             return;
         }
         for (IManager sub : managers) {
-            sub.refresh(this.serverRecipeManager);
+            sub.refresh(this.serverRecipeManager, this.serverRegistries);
+        }
+    }
+
+    public void refreshServer(PotionBrewing potionBrewing) {
+
+        if (this.serverRecipeManager == null) {
+            return;
+        }
+        for (IManager sub : managers) {
+            sub.refresh(this.serverRecipeManager, this.serverRegistries, potionBrewing);
         }
     }
 
@@ -59,7 +87,7 @@ public class ThermalRecipeManagers {
             return;
         }
         for (IManager sub : managers) {
-            sub.refresh(this.clientRecipeManager);
+            sub.refresh(this.clientRecipeManager, this.clientRegistries);
         }
     }
     // endregion

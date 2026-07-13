@@ -48,9 +48,15 @@ public abstract class ThermalCatalystCategory<T extends RecipeHolder<? extends T
     }
 
     @Override
-    public IDrawable getBackground() {
+    public int getWidth() {
 
-        return background;
+        return background.getWidth();
+    }
+
+    @Override
+    public int getHeight() {
+
+        return background.getHeight();
     }
 
     @Override
@@ -69,6 +75,7 @@ public abstract class ThermalCatalystCategory<T extends RecipeHolder<? extends T
     @Override
     public void draw(T recipe, IRecipeSlotsView recipeSlotsView, GuiGraphics guiGraphics, double mouseX, double mouseY) {
 
+        background.draw(guiGraphics, 0, 0);
         slot.draw(guiGraphics, 16, 22);
 
         Minecraft minecraft = Minecraft.getInstance();

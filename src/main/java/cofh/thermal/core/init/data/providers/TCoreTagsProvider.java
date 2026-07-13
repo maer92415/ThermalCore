@@ -136,6 +136,7 @@ public class TCoreTagsProvider {
             tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_MACHINE_FRAME));
             tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_ENERGY_CELL_FRAME));
             tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_FLUID_CELL_FRAME));
+            tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_ITEM_CELL_FRAME));
 
             tag(ThermalTags.Blocks.HARDENED_GLASS).add(
                     BLOCKS.get(ID_OBSIDIAN_GLASS),
@@ -206,8 +207,8 @@ public class TCoreTagsProvider {
             tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_CHARGE_BENCH));
 
             tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_ENERGY_CELL));
-
             tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_FLUID_CELL));
+            tag(BlockTags.MINEABLE_WITH_PICKAXE).add(BLOCKS.get(ID_ITEM_CELL));
             // endregion
         }
 
@@ -437,6 +438,7 @@ public class TCoreTagsProvider {
             tag(ItemTagsCoFH.DUSTS_ENDER_PEARL).add(ITEMS.get("ender_pearl_dust"));
 
             tag(ItemTagsCoFH.LOCKS).add(ITEMS.get(ID_LOCK));
+            tag(net.minecraft.tags.ItemTags.DYEABLE).add(ITEMS.get(ID_SATCHEL));
             tag(ItemTagsCoFH.SECURABLE).add(ITEMS.get(ID_SATCHEL));
         }
 

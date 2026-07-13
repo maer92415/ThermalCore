@@ -3,12 +3,14 @@ package cofh.thermal.core.common.entity.monster;
 import cofh.thermal.core.common.config.ThermalClientConfig;
 import cofh.thermal.core.common.entity.projectile.BlizzProjectile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -25,12 +27,18 @@ import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.FrostWalkerEnchantment;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FrostedIceBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
 
 import java.util.EnumSet;
 
@@ -57,7 +65,7 @@ public class Blizz extends Monster {
         this.moveControl = new FlyingMoveControl(this, 20, true);
         this.navigation = new FlyingPathNavigation(this, world);
         //this.setPathfindingMalus(PathNodeType.WATER, -1.0F);
-        this.setPathfindingMalus(BlockPathTypes.LAVA, -1.0F);
+        this.setPathfindingMalus(PathType.LAVA, -1.0F);
 
         this.xpReward = 10;
     }
@@ -86,10 +94,10 @@ public class Blizz extends Monster {
     }
 
     @Override
-    protected void defineSynchedData() {
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
 
-        super.defineSynchedData();
-        this.entityData.define(ANGRY, (byte) 0);
+        super.defineSynchedData(builder);
+        builder.define(ANGRY, (byte) 0);
     }
 
     @Override
@@ -116,26 +124,49 @@ public class Blizz extends Monster {
         if (!this.onGround() && this.getDeltaMovement().y < 0.0D) {
             this.setDeltaMovement(this.getDeltaMovement().multiply(1.0D, 0.6D, 1.0D));
         }
-        if (this.level.isClientSide) {
+        if (level().isClientSide) {
             //            if (this.rand.nextInt(256) == 0 && !this.isSilent()) {
             //                this.world.playSound(this.getPosX() + 0.5D, this.getPosY() + 0.5D, this.getPosZ() + 0.5D, SOUND_BLIZZ_ROAM, this.getSoundCategory(), 0.5F + 0.25F * this.rand.nextFloat(), this.rand.nextFloat() * 0.7F + 0.3F, true);
             //            }
             if (this.random.nextInt(2) == 0) {
-                this.level.addParticle((SimpleParticleType) FROST.get(), this.getRandomX(0.5D), this.getRandomY(), this.getRandomZ(0.5D), 0.0D, 0.0D, 0.0D);
+                level().addParticle((SimpleParticleType) FROST.get(), this.getRandomX(0.5D), this.getRandomY(), this.getRandomZ(0.5D), 0.0D, 0.0D, 0.0D);
             }
         }
         super.aiStep();
     }
 
     @Override
-    protected void onChangedBlock(BlockPos pos) {
+    protected void onChangedBlock(ServerLevel level, BlockPos pos) {
 
-        FrostWalkerEnchantment.onEntityMoved(this, level, pos, 1);
+        freezeWater(level, pos, 1);
+        super.onChangedBlock(level, pos);
+    }
 
-        if (this.shouldRemoveSoulSpeed(this.getBlockStateOn())) {
-            this.removeSoulSpeed();
+    private void freezeWater(ServerLevel level, BlockPos pos, int frostWalkerLevel) {
+
+        if (!onGround()) {
+            return;
         }
-        this.tryAddSoulSpeed();
+        BlockState frostedIce = Blocks.FROSTED_ICE.defaultBlockState();
+        int radius = Math.min(16, 2 + frostWalkerLevel);
+        BlockPos.MutableBlockPos above = new BlockPos.MutableBlockPos();
+        for (BlockPos waterPos : BlockPos.betweenClosed(pos.offset(-radius, -1, -radius), pos.offset(radius, -1, radius))) {
+            if (!waterPos.closerToCenterThan(position(), radius)) {
+                continue;
+            }
+            above.set(waterPos.getX(), waterPos.getY() + 1, waterPos.getZ());
+            if (!level.getBlockState(above).isAir()) {
+                continue;
+            }
+            BlockState water = level.getBlockState(waterPos);
+            if (water == FrostedIceBlock.meltsInto()
+                    && frostedIce.canSurvive(level, waterPos)
+                    && level.isUnobstructed(frostedIce, waterPos, CollisionContext.empty())
+                    && !EventHooks.onBlockPlace(this, BlockSnapshot.create(level.dimension(), level, waterPos), Direction.UP)) {
+                level.setBlockAndUpdate(waterPos, frostedIce);
+                level.scheduleTick(waterPos, Blocks.FROSTED_ICE, Mth.nextInt(getRandom(), 60, 120));
+            }
+        }
     }
 
     @Override
@@ -147,7 +178,7 @@ public class Blizz extends Monster {
     @Override
     public boolean canBeAffected(MobEffectInstance effect) {
 
-        return super.canBeAffected(effect) && !effect.getEffect().equals(CHILLED.get());
+        return super.canBeAffected(effect) && !effect.getEffect().is(CHILLED.getKey());
     }
 
     @Override
@@ -255,7 +286,7 @@ public class Blizz extends Monster {
                     if (attackTime <= 0) {
                         attackTime = 7;
                         RandomSource rand = blizz.getRandom();
-                        Level world = blizz.level;
+                        Level world = blizz.level();
                         // TODO: less annoying sound
                         //world.playSound(null, pos.x + 0.5D, pos.y + 0.5D, pos.z + 0.5D, SOUND_BASALZ_SHOOT, SoundCategory.HOSTILE, 1.0F, (rand.nextFloat() - 0.5F) * 0.2F + 1.0F);
                         BlizzProjectile projectile;

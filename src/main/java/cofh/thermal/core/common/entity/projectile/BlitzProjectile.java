@@ -52,16 +52,16 @@ public class BlitzProjectile extends ElementalProjectile {
 
         super.onHit(result);
         this.discard();
-        if (Utils.isServerWorld(level)) {
+        if (Utils.isServerWorld(level())) {
             Vec3 loc = result.getLocation();
             if (ThermalCoreConfig.mobBlitzLightning.get()) {
                 BlockPos pos = BlockPos.containing(loc);
-                if (level.canSeeSky(pos) && random.nextFloat() < (level.isRainingAt(pos) ? (level.isThundering() ? 0.2F : 0.1F) : 0.04F)) {
-                    Utils.spawnLightningBolt(level, pos);
+                if (level().canSeeSky(pos) && random.nextFloat() < (level().isRainingAt(pos) ? (level().isThundering() ? 0.2F : 0.1F) : 0.04F)) {
+                    Utils.spawnLightningBolt(level(), pos);
                     return;
                 }
             }
-            ServerLevel serverLevel = (ServerLevel) level;
+            ServerLevel serverLevel = (ServerLevel) level();
             serverLevel.sendParticles(new BiColorParticleOptions(CoreParticles.STRAIGHT_ARC.get(),
                     0.3F, 8, 0, 0xFFFFFFFF, 0xFFFC52A4), loc.x, loc.y + 4.9, loc.z, 0, loc.x, loc.y, loc.z, 1.0F);
             serverLevel.sendParticles(CoreParticles.PLASMA.get(), loc.x, loc.y + 5.0, loc.z, 0, 0, 0, 0, 1.0F);
@@ -73,7 +73,7 @@ public class BlitzProjectile extends ElementalProjectile {
 
         Entity entity = result.getEntity();
         if (entity.hurt(this.damageSource(), getDamage(entity)) && entity instanceof LivingEntity living) {
-            living.addEffect(new MobEffectInstance(SHOCKED.get(), getEffectDuration(entity), getEffectAmplifier(entity), false, false));
+            living.addEffect(new MobEffectInstance(SHOCKED, getEffectDuration(entity), getEffectAmplifier(entity), false, false));
         }
     }
 

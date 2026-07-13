@@ -49,7 +49,7 @@ public class LockItem extends ItemCoFH implements IPlacementItem {
                 if (!player.getAbilities().instabuild) {
                     stack.shrink(1);
                 }
-                player.level.playSound(null, player.blockPosition(), SoundEvents.FLINTANDSTEEL_USE, SoundSource.PLAYERS, 0.5F, 0.8F);
+                player.level().playSound(null, player.blockPosition(), SoundEvents.FLINTANDSTEEL_USE, SoundSource.PLAYERS, 0.5F, 0.8F);
                 ProxyUtils.setOverlayMessage(player, Component.translatable("info.cofh.secure_block"));
             }
             return true;

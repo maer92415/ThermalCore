@@ -1,6 +1,6 @@
 {
   "name": "Зельев шприц",
-  "icon": "thermal:potion_infuser",
+  "icon": "thermal:textures/item/potion_infuser.png",
   "category": "thermal:tools",
   "read_by_default": true,
   "flag": "mod:thermal_innovation",

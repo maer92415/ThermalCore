@@ -10,7 +10,7 @@ import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.gui.drawable.IDrawable;
-import mezz.jei.api.gui.ingredient.IRecipeSlotTooltipCallback;
+import mezz.jei.api.gui.ingredient.IRecipeSlotRichTooltipCallback;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
@@ -20,9 +20,12 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeManager;
+
+import java.util.ArrayList;
 
 import static cofh.lib.util.Constants.BASE_CHANCE;
 import static cofh.lib.util.Constants.BUCKET_VOLUME;
@@ -86,7 +89,7 @@ public class TCoreJeiPlugin implements IModPlugin {
     @Override
     public ResourceLocation getPluginUid() {
 
-        return new ResourceLocation(ID_THERMAL, "core");
+        return ResourceLocation.fromNamespaceAndPath(ID_THERMAL, "core");
     }
 
     // region HELPERS
@@ -100,12 +103,12 @@ public class TCoreJeiPlugin implements IModPlugin {
         return recipeManager;
     }
 
-    public static IRecipeSlotTooltipCallback catalystTooltip() {
+    public static IRecipeSlotRichTooltipCallback catalystTooltip() {
 
         return (recipeSlotView, tooltip) -> tooltip.add(getTextComponent("info.cofh.optional_catalyst"));
     }
 
-    public static IRecipeSlotTooltipCallback defaultOutputTooltip(float baseChance) {
+    public static IRecipeSlotRichTooltipCallback defaultOutputTooltip(float baseChance) {
 
         return (recipeSlotView, tooltip) -> {
 
@@ -124,7 +127,7 @@ public class TCoreJeiPlugin implements IModPlugin {
         };
     }
 
-    public static IRecipeSlotTooltipCallback catalyzedOutputTooltip(float baseChance, boolean catalyzable) {
+    public static IRecipeSlotRichTooltipCallback catalyzedOutputTooltip(float baseChance, boolean catalyzable) {
 
         return (recipeSlotView, tooltip) -> {
 
@@ -143,11 +146,13 @@ public class TCoreJeiPlugin implements IModPlugin {
         };
     }
 
-    public static IRecipeSlotTooltipCallback defaultFluidTooltip() {
+    public static IRecipeSlotRichTooltipCallback defaultFluidTooltip() {
 
         return (recipeSlotView, tooltip) -> recipeSlotView.getDisplayedIngredient(NeoForgeTypes.FLUID_STACK).ifPresent((ingredient) -> {
             if (FluidHelper.hasPotionTag(ingredient)) {
-                FluidHelper.addPotionTooltipStrings(ingredient, tooltip);
+                ArrayList<Component> potionTooltip = new ArrayList<>();
+                FluidHelper.addPotionTooltipStrings(ingredient, potionTooltip);
+                tooltip.addAll(potionTooltip);
             }
         });
     }
